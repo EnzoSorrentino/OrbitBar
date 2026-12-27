@@ -87,7 +87,8 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             let mut agora: SYSTEMTIME = zeroed();
             GetLocalTime(&mut agora);
             let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
-            let mut texto: Vec<u16> = format!("OrbitBar    •    {hora}    |    Clique para fechar")
+            let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
+            let mut texto: Vec<u16> = format!("OrbitBar    •    {data}    |    {hora}")
                 .encode_utf16().collect();
             DrawTextW(dc, texto.as_mut_ptr(), texto.len() as i32, &mut area,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE);
