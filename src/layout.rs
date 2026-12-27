@@ -226,3 +226,28 @@ fn atalhos_e_separador_sem_fixados() {
     }
     crate::config::aplicar(Default::default());
 }
+#[test]
+fn expande_apps_sem_midia_e_sem_mudar_escala() {
+    crate::painel::MODULO.set(Modulo::Apps);
+    for n in [0, 4, 8] {
+        let mut cfg = crate::config::Config::default();
+        cfg.apps.resize(n, String::new());
+        cfg.ativos.retain(|s| s != "Mídia");
+        crate::config::aplicar(cfg);
+        for h in [36, 45, 54] {
+            let l = Layout::novo(800, h, false, true);
+            for i in 0..=10 {
+                let p = Layout::expandido(800, h, false, true, i as f32 / 10.);
+                assert!((l.escala - p.escala).abs() < 0.001);
+                assert_eq!(p.itens[0].modulo, Modulo::Apps);
+                assert!(p.itens[0].x > 0.);
+                if i == 10 {
+                    assert_eq!(p.itens[0].largura, PAINEL);
+                    assert!((p.base - EXTRA).abs() < 1.);
+                }
+            }
+        }
+    }
+    crate::config::aplicar(Default::default());
+    crate::painel::MODULO.set(Modulo::Midia);
+}
