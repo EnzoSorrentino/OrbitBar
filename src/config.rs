@@ -135,6 +135,7 @@ fn ler(texto: &str) -> Option<Config> {
         c.apps = lista
             .into_values()
             .filter(|s| vistos.insert(s.to_lowercase()))
+            .take(8)
             .collect();
     }
     concluido.then_some(c)
@@ -147,8 +148,11 @@ pub fn carregar() -> Option<Config> {
 fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
     let invalido = || io::Error::new(io::ErrorKind::InvalidInput, "Preferências inválidas");
     if c.ordem.len() != MODULOS.len()
-        || !MODULOS.iter().all(|n| c.ordem.iter().any(|m| m == n))
+        || !MODULOS
+            .iter()
+            .all(|n| c.ordem.iter().any(|m| m.as_str() == *n))
         || c.ativos.iter().any(|m| !c.ordem.contains(m))
+        || c.apps.len() > 8
         || !c.apps.iter().all(|s| executavel(s))
     {
         return Err(invalido());
@@ -205,4 +209,40 @@ pub fn salvar(c: &Config) -> io::Result<()> {
         let _ = fs::remove_file(&temporario);
     }
     resultado
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn migracao_e_persistencia() {
+        let antigo = "tema=Preto\nfundo=#171717\n; comentário";
+        assert!(ler(antigo).is_none());
+        let mut c = Config::default();
+        c.ordem.swap(0, 5);
+        c.ativos.remove(2);
+        c.apps = vec![r"C:\Meus Apps\á=b.exe".into()];
+        c.tema = 3;
+        c.uso = 2;
+        let texto = escrever(&c, antigo).unwrap();
+        assert_eq!(ler(&texto).unwrap(), c);
+        assert!(texto.contains("fundo=#171717"));
+        assert_eq!(escrever(&c, &texto).unwrap(), texto);
+        c.apps.clear();
+        assert_eq!(ler(&escrever(&c, &texto).unwrap()).unwrap(), c);
+    }
+    #[test]
+    fn normaliza_listas() {
+        let mut t =
+            String::from("configurado=1\nordem=Uso,Uso,xyz\nativos=Uso,Uso\napp.0=relativo.exe\n");
+        for i in 1..=10 {
+            t.push_str(&format!("app.{i}=C:\\a{i}.exe\n"));
+        }
+        let c = ler(&t).unwrap();
+        assert_eq!(c.ordem.len(), 6);
+        assert_eq!(c.ordem[0], "Uso");
+        assert_eq!(c.ativos, vec!["Uso"]);
+        assert_eq!(c.apps.len(), 8);
+        assert_eq!(c.apps[0], r"C:\a1.exe");
+    }
 }
