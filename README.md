@@ -1,25 +1,26 @@
-# OrbitBar
+# OrbitBar 0.2.0
 
-Barra flutuante para Windows desenvolvida em Rust como projeto de aprendizado.
+Barra flutuante para Windows criada em Rust com Win32 e GDI. Os três blocos ficam acima das janelas, na parte inferior da área útil do monitor principal. A barra de tarefas do Windows permanece disponível.
 
-## Como executar
+## Controles
 
-Com Rust e Cargo instalados no Windows, execute `cargo run` na pasta do projeto. Com `visivel` definido como `true`, o programa abre uma janela sem bordas de até 1200 × 48 pixels, centralizada na parte inferior da área útil do monitor principal. Clique na barra ou pressione Esc com a janela em foco para fechar.
+- Esquerda — Explorador de Arquivos, Bloco de Notas, Calculadora e Configurações.
+- Centro — Faixa anterior, reproduzir ou pausar, próxima faixa, diminuir e aumentar o volume. Os comandos de mídia dependem do aplicativo ativo. O símbolo de reprodução é fixo.
+- Direita — Dia da semana, data e horário local com segundos. Clique no X para fechar ou pressione Esc com a barra em foco.
 
-A mensagem de status ainda é fixa. A prévia preserva a barra de tarefas do Windows.
+## Executar no Windows
 
-## Diário de desenvolvimento
+Com Rust e Cargo instalados, abra o terminal na pasta do projeto e execute `cargo run --release`. Para compilar sem abrir, use `cargo build --release`. O arquivo gerado fica em `target/release/orbitbar.exe`.
 
-- Aulas 1 a 6 — Mensagens de inicialização, variáveis, mutabilidade, dimensões, visibilidade e comparações em `src/main.rs`.
-- Primeira janela — Criação da janela Win32, desenho com GDI, cantos arredondados e tratamento de eventos em `src/lib.rs`.
+## Guia do código
 
-- Integração — O programa principal usa `visivel`, `largura` e `altura` para controlar a janela.
+- `src/main.rs` configura largura, altura e visibilidade.
+- `src/lib.rs` posiciona a janela e recebe eventos do Windows.
+- `src/interface.rs` desenha os blocos, textos e ícones.
+- `src/acoes.rs` identifica o botão sob o cursor e executa a ação.
+- `src/relogio.rs` formata a hora e a data.
 
-## Próxima etapa
-
-Validar a largura antes de abrir a janela e tratar falhas de abertura sem interromper o programa.
-
-Execute `cargo test` para verificar a centralização e o limite de largura.
+Execute `cargo test --release` para verificar o posicionamento, a formatação e as áreas de clique.
 
 ## Licença
 
