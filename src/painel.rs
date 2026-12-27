@@ -278,10 +278,7 @@ thread_local! {
     static PREVIA:Cell<f32>=const{Cell::new(0.)};
 }
 unsafe fn cancelar_arraste() {
-    if crate::sistema::arrastando() {
-        crate::sistema::soltar();
-        ReleaseCapture();
-    }
+    crate::sistema::soltar();
     if ARRASTE.take().is_some() {
         ReleaseCapture();
     }
