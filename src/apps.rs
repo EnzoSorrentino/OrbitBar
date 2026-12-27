@@ -212,3 +212,133 @@ fn paginas_e_limites() {
     assert_eq!(alvo(80., 94., &l), Alvo::Fechar);
     assert_eq!(alvo(176., 267., &l), Alvo::Fechar);
 }
+
+pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32, direito: bool) {
+    let alvo = LISTA.with(|l| alvo(x, y, &l.borrow()));
+    if direito && !matches!(alvo, Alvo::Linha(_)) {
+        return;
+    }
+    match alvo {
+        Alvo::Aba(abertos) => {
+            let novas = if abertos {
+                Some(janelas::listar())
+            } else {
+                None
+            };
+            LISTA.with(|l| {
+                let mut l = l.borrow_mut();
+                if let Some(novas) = novas {
+                    l.abertos = novas;
+                }
+                l.aba_abertos = abertos;
+                l.pagina = 0;
+                l.atualizar();
+            });
+        }
+        Alvo::Pagina(p) => LISTA.with(|l| {
+            let mut l = l.borrow_mut();
+            l.pagina = p;
+            l.atualizar();
+        }),
+        Alvo::Linha(i) => {
+            // Não manter o empréstimo durante menus ou chamadas ao gerenciador de janelas.
+            let Some((item, abertos)) = LISTA.with(|l| {
+                let l = l.borrow();
+                l.visiveis.get(i).map(|item| (item.clone(), l.aba_abertos))
+            }) else {
+                return;
+            };
+            if direito {
+                menu(hwnd, &item);
+            } else {
+                painel::mudar(hwnd, false);
+                if abertos {
+                    if let Some(j) = &item.janela {
+                        janelas::ativar(j);
+                    }
+                } else {
+                    janelas::abrir(hwnd, &item.caminho);
+                }
+            }
+        }
+        Alvo::Fechar => painel::mudar(hwnd, false),
+    }
+    InvalidateRect(hwnd, std::ptr::null(), 0);
+}
+
+fn alterar(apps: &mut Vec<String>, caminho: &str, fixado: bool) -> bool {
+    let pos = apps.iter().position(|p| janelas::mesmo_app(p, caminho));
+    match (pos, fixado) {
+        (Some(i), true) => {
+            apps.remove(i);
+        }
+        (None, false) if apps.len() < 8 && !caminho.is_empty() => apps.push(caminho.to_owned()),
+        _ => return false,
+    }
+    true
+}
+
+unsafe fn menu(hwnd: HWND, item: &Item) {
+    let mut dados = config::atual();
+    let (estado, rotulo) = if item.fixado {
+        (MF_STRING, windows_sys::w!("Desafixar da barra"))
+    } else if item.caminho.is_empty() {
+        (MF_GRAYED, windows_sys::w!("Executável indisponível"))
+    } else if dados.apps.len() >= 8 {
+        (
+            MF_GRAYED,
+            windows_sys::w!("Limite de 8 aplicativos fixados"),
+        )
+    } else {
+        (MF_STRING, windows_sys::w!("Fixar na barra"))
+    };
+    let menu = CreatePopupMenu();
+    if menu.is_null() {
+        return;
+    }
+    AppendMenuW(menu, estado, 1, rotulo);
+    let mut pos = std::mem::zeroed();
+    GetCursorPos(&mut pos);
+    SetForegroundWindow(hwnd);
+    let escolha = TrackPopupMenu(
+        menu,
+        TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
+        pos.x,
+        pos.y,
+        0,
+        hwnd,
+        std::ptr::null(),
+    );
+    DestroyMenu(menu);
+    if escolha != 1 || !alterar(&mut dados.apps, &item.caminho, item.fixado) {
+        return;
+    }
+    if config::salvar(&dados).is_err() {
+        MessageBoxW(
+            hwnd,
+            windows_sys::w!("Não foi possível salvar os aplicativos fixados."),
+            windows_sys::w!("OrbitBar"),
+            MB_ICONWARNING,
+        );
+        return;
+    }
+    config::aplicar(dados);
+    LISTA.with(|l| {
+        let mut l = l.borrow_mut();
+        l.fixados = config::atual().apps;
+        l.atualizar();
+    });
+}
+
+#[test]
+fn fixacao_sem_duplicatas_e_com_limite() {
+    let mut apps = vec![];
+    assert!(!alterar(&mut apps, "", false));
+    for i in 0..8 {
+        assert!(alterar(&mut apps, &format!(r"C:\app{i}.exe"), false));
+    }
+    assert!(!alterar(&mut apps, r"C:\nono.exe", false));
+    assert!(alterar(&mut apps, r"C:\APP0.exe", true));
+    assert!(!alterar(&mut apps, r"C:\APP1.exe", false));
+    assert_eq!(apps.len(), 7);
+}
