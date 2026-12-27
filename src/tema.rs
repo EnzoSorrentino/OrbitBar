@@ -8,7 +8,14 @@ pub struct Tema {
     pub suave: u32,
 }
 
-const CORES: [Tema; 4] = [
+pub const NOMES: [&str; 5] = ["Preto", "Menta", "Lilás", "Pêssego", "Azul"];
+const CORES: [Tema; 5] = [
+    Tema {
+        destaque: 0x4879ff,
+        fundo: 0x080808,
+        texto: 0xffffff,
+        suave: 0xb3b3b3,
+    },
     Tema {
         destaque: 0xcaed76,
         fundo: 0x211c16,
@@ -63,21 +70,36 @@ fn personalizar(mut tema: Tema, arquivo: &str) -> Tema {
     tema
 }
 pub fn carregar() {
-    INDICE.set(0);
     let arquivo = std::env::current_exe()
         .ok()
         .and_then(|p| std::fs::read_to_string(p.with_file_name("orbitbar.ini")).ok())
         .unwrap_or_default();
-    ATUAL.set(personalizar(CORES[0], &arquivo));
+    let selecionado = arquivo
+        .lines()
+        .filter_map(|s| s.split_once('='))
+        .find(|(k, _)| k.trim() == "tema")
+        .and_then(|(_, s)| {
+            NOMES
+                .iter()
+                .position(|nome| nome.eq_ignore_ascii_case(s.trim()))
+        })
+        .unwrap_or(0);
+    INDICE.set(selecionado);
+    ATUAL.set(if selecionado == 1 {
+        personalizar(CORES[1], &arquivo)
+    } else {
+        CORES[selecionado]
+    });
+}
+
+pub fn escolher(i: usize) {
+    if let Some(&tema) = CORES.get(i) {
+        INDICE.set(i);
+        ATUAL.set(tema);
+    }
 }
 pub fn alternar() {
-    let i = (INDICE.get() + 1) % CORES.len();
-    if i == 0 {
-        carregar()
-    } else {
-        INDICE.set(i);
-        ATUAL.set(CORES[i]);
-    }
+    escolher((INDICE.get() + 1) % CORES.len());
 }
 #[test]
 fn converte_rgb_e_ignora_erros() {
