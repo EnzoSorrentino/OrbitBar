@@ -157,6 +157,13 @@ impl Canal {
                 if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
                     return;
                 }
+                // Sem identidade de pacote não há capacidade declarada. Não faça consultas periódicas.
+                if windows::ApplicationModel::Package::Current().is_err() {
+                    unsafe {
+                        RoUninitialize();
+                    }
+                    return;
+                }
                 let mut anterior: Option<Lista> = None;
                 while let Ok(pedido) = rx.recv() {
                     anterior = Fonte::Current().ok().and_then(|f| {
