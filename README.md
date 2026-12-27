@@ -1,37 +1,34 @@
-# OrbitBar 0.3.0
+# OrbitBar 0.4.0
 
-Barra flutuante para Windows criada em Rust com Win32 e GDI. Os três blocos ficam acima das janelas, na parte inferior da área útil do monitor principal. A barra de tarefas do Windows permanece disponível.
+Barra flutuante para a área de trabalho do Windows, escrita em Rust com Win32, Direct2D e DirectWrite. As cápsulas ficam centralizadas na parte inferior do monitor principal e se ocultam quando você usa outro aplicativo.
 
-## Controles
+## Como começar
 
-- Esquerda — Explorador de Arquivos, Bloco de Notas, Calculadora e Configurações.
-- Centro — Faixa anterior, reproduzir ou pausar, próxima faixa, diminuir e aumentar o volume. A barra acompanha a sessão de mídia do Windows e mostra título, artista, capa e estado de reprodução quando o aplicativo fornece esses dados.
-- Direita — Uso de CPU e RAM do sistema, dia da semana, data e horário local com segundos. Clique no X para fechar ou pressione Esc com a barra em foco.
+1. Baixe o [executável portátil para Windows x64](https://github.com/EnzoSorrentino/OrbitBar/releases/download/v0.4.0/OrbitBar-v0.4.0-windows-x64.exe) e coloque-o em uma pasta onde você possa salvar arquivos.
+2. Na primeira abertura, escolha os módulos, a ordem, os aplicativos fixados e um dos cinco temas. Clique em **Salvar e abrir barra**.
+3. Pressione **Win + D** para ver a área de trabalho. Clique com o botão direito na barra para configurar ou sair.
 
-## Aparência
+As preferências ficam em `orbitbar.ini` ao lado do executável portátil. Nas próximas execuções, a barra usa as escolhas salvas. Pressione **Esc** ou clique fora para recolher um painel.
 
-Os painéis usam vidro translúcido com cantos de 12 px. O desfoque depende do suporte do Windows ao material acrílico. Passe o mouse sobre os botões para realçá-los.
+## Módulos
 
-Clique no símbolo à esquerda para alternar entre quatro paletas. Para personalizar a primeira, copie o arquivo [orbitbar.ini](orbitbar.ini) para a pasta do executável, edite as cores no formato `#RRGGBB` e pressione F5 com a barra em foco.
+- **Apps** — Iniciar, Pesquisa, Visão de Tarefas e até oito atalhos. Clique no separador para ver as abas Fixados e Abertos. Use o botão direito em uma linha para fixar ou desafixar.
+- **Mídia** — Capa, faixa, artista, reprodução e busca quando o player permitir. O controle de volume afeta o sistema.
+- **Notificações** — Lista por aplicativo, contagem e limpeza com confirmação. Requer identidade de pacote e autorização do Windows. A versão portátil oculta esse recurso. Consulte o [guia de preparação do MSIX](packaging/README.md).
+- **Sistema** — Volume, saída de áudio, Wi-Fi, Bluetooth e bateria conforme os dispositivos disponíveis. Clique na saída para abrir os ajustes de som do Windows.
+- **Uso** — CPU, RAM ou percentual da cota do Codex consumida. A opção Codex requer o CLI instalado e autenticado. A consulta ocorre a cada cinco minutos e dados indisponíveis ficam ocultos.
+- **Relógio** — Hora, data, calendário em português e notificações do dia quando autorizadas.
 
-## Executar no Windows
+## Compilar no Windows
 
-Com Rust e Cargo instalados, abra o terminal na pasta do projeto e execute `cargo run --release`. Para compilar sem abrir, use `cargo build --release`. O arquivo gerado fica em `target/release/orbitbar.exe`.
+Com Rust e Cargo instalados, execute na raiz do projeto
 
-## Guia do código
+```powershell
+cargo test --locked
+cargo build --release --locked
+```
 
-- `src/main.rs` configura largura, altura e visibilidade.
-- `src/lib.rs` posiciona a janela e recebe eventos do Windows.
-- `src/interface.rs` desenha os blocos, textos e ícones.
-- `src/acoes.rs` identifica o botão sob o cursor e executa a ação.
-- `src/relogio.rs` formata a hora e a data.
-
-- `src/midia.rs` consulta a sessão ativa em segundo plano e redimensiona a capa.
-- `src/uso.rs` calcula os percentuais de CPU e RAM.
-- `src/icones.rs` carrega os ícones nativos dos atalhos.
-- `src/tema.rs`, `src/animacao.rs` e `src/vidro.rs` controlam cores, transições e acrílico.
-
-Execute `cargo test --release` para verificar posicionamento, relógio, áreas de clique, cores, animação, composição do vidro, cantos, cálculo de CPU e leitura da capa.
+O executável fica em `target/release/orbitbar.exe`. Consulte [NOTAS.md](NOTAS.md) para acompanhar as decisões e os testes da refatoração.
 
 ## Licença
 
