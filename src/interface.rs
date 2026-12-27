@@ -8,7 +8,7 @@ const BLOCOS: [(i32, i32); 3] = [(0, 260), (271, 705), (716, 1000)];
 pub unsafe fn recortar(hwnd: HWND, w: i32, h: i32) {
     let total = CreateRectRgn(0, 0, 0, 0);
     for (a, b) in BLOCOS {
-        let parte = CreateRoundRectRgn(a * w / 1000, 0, b * w / 1000 + 1, h + 1, h, h);
+        let parte = CreateRoundRectRgn(a * w / 1000 + 1, 1, b * w / 1000, h, 22, 22);
         CombineRgn(total, total, parte, RGN_OR);
         DeleteObject(parte);
     }
@@ -30,7 +30,7 @@ impl Tela {
         let pincel = CreateSolidBrush(cor);
         let antigo = SelectObject(self.dc, pincel);
         let caneta = SelectObject(self.dc, GetStockObject(NULL_PEN));
-        let d = self.h - 2 * top;
+        let d = (self.h - 2 * top).min(20);
         RoundRect(
             self.dc,
             self.x(a),
@@ -124,20 +124,50 @@ fn compor(pixels: &mut [u32], w: i32, h: i32, cor: u32) {
         let topo = 1.0 - y as f32 / h as f32;
         let luz = (9.0 + 36.0 * topo.powi(4)) as u32;
         let tom = vidro(cor, luz, 145);
-        for pixel in linha {
-            *pixel = if *pixel == CHAVE {
-                tom
-            } else {
-                *pixel | 0xff000000
-            };
+        let borda = vidro(0xfff7ef, 0, (48.0 + 98.0 * topo.powi(3)) as u32);
+        let mut inicio = 0;
+        for (a, b) in BLOCOS {
+            let (a, b) = (a * w / 1000, b * w / 1000);
+            linha[inicio..a as usize].fill(0);
+            inicio = b as usize;
+            for x in a..b {
+                let pixel = &mut linha[x as usize];
+                if *pixel != CHAVE {
+                    *pixel |= 0xff000000;
+                    continue;
+                }
+                let dx = (x - a).min(b - 1 - x);
+                let dy = (y as i32).min(h - 1 - y as i32);
+                if dx >= 12 || dy >= 12 {
+                    *pixel = if dx.min(dy) == 0 { borda } else { tom };
+                    continue;
+                }
+                // Suaviza a borda externa em um pixel.
+                let distancia = (11.5 - dx as f32).hypot(11.5 - dy as f32);
+                let cobertura = (12.5 - distancia).clamp(0., 1.);
+                let p = if distancia > 11. { borda } else { tom };
+                *pixel = 0;
+                for shift in [0, 8, 16, 24] {
+                    *pixel |= ((((p >> shift) & 255) as f32 * cobertura).round() as u32) << shift;
+                }
+            }
         }
     }
+}
+#[test]
+fn cantos_e_intervalos() {
+    let mut fundo = vec![CHAVE; 1000 * 58];
+    compor(&mut fundo, 1000, 58, 0);
+    assert_eq!(fundo[0], 0);
+    assert_eq!(fundo[29 * 1000 + 265], 0);
+    assert_ne!(fundo[13], 0);
+    assert_eq!(fundo[29 * 1000 + 1] >> 24, 145);
 }
 #[test]
 fn vidro_parcial_e_conteudo_opaco() {
     let mut linha = [CHAVE, 0, 0x123456, 0xff010203];
     compor(&mut linha, 4, 1, 0x211c16);
-    assert_eq!(linha[0] >> 24, 145);
+    assert_eq!(vidro(0x211c16, 9, 145) >> 24, 145);
     assert_eq!(linha[1..], [0xff000000, 0xff123456, 0xff010203]);
 }
 pub unsafe fn pintar(hwnd: HWND) {

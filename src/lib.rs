@@ -64,7 +64,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             return Err(erro);
         }
         tema::carregar();
-        interface::recortar(janela, w, h);
+
         uso::atualizar();
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {
