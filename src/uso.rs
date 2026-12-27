@@ -4,6 +4,7 @@ use windows_sys::Win32::{
     System::{SystemInformation::*, Threading::GetSystemTimes},
 };
 thread_local! {
+    pub static MEMORIA: Cell<Option<(u64,u64)>>=const{Cell::new(None)};
     static ULTIMO: Cell<Option<(u64,u64)>>=const {Cell::new(None)};
     pub static USO:Cell<(Option<u64>,Option<u32>)>=const {Cell::new((None,None))};
 }
@@ -20,6 +21,7 @@ pub fn atualizar() {
         let mut mem: MEMORYSTATUSEX = std::mem::zeroed();
         mem.dwLength = std::mem::size_of_val(&mem) as u32;
         let ram = (GlobalMemoryStatusEx(&mut mem) != 0).then_some(mem.dwMemoryLoad);
+        MEMORIA.set(ram.map(|_| (mem.ullTotalPhys, mem.ullAvailPhys)));
         let mut a = std::mem::zeroed();
         let mut b = std::mem::zeroed();
         let mut c = std::mem::zeroed();
