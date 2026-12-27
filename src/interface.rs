@@ -199,3 +199,60 @@ pub unsafe fn pintar(hwnd: HWND) {
     DeleteDC(dc);
     EndPaint(hwnd, &p);
 }
+
+#[test]
+fn composicao_em_tres_escalas() {
+    unsafe {
+        let dc = CreateCompatibleDC(std::ptr::null_mut());
+        assert!(!dc.is_null());
+        for h in [36, 45, 54] {
+            let w = h * 20;
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = w;
+            info.bmiHeader.biHeight = -h;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            let mut bits = std::ptr::null_mut();
+            let mapa = CreateDIBSection(
+                dc,
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            );
+            assert!(!mapa.is_null());
+            let anterior = SelectObject(dc, mapa);
+            for musica in [true, false] {
+                let l = Layout::novo(w, h, musica, true);
+                let mut agora = std::mem::zeroed();
+                GetLocalTime(&mut agora);
+                uso::atualizar();
+                let memoria = uso::USO.get().1;
+                let mut faixa = Faixa::default();
+                if musica {
+                    faixa.titulo = "Teste de truncamento de um título muito extenso".into();
+                    faixa.artista = "Teste de truncamento de artista".into();
+                }
+                render::desenhar(dc, w, h, l.escala, |t| {
+                    conteudo(t, &l, &faixa, memoria, true, agora)
+                })
+                .unwrap();
+                GdiFlush();
+                let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (w * h) as usize);
+                let alfa = |x: f32, y: i32| pixels[(y * w + (x * l.escala) as i32) as usize] >> 24;
+                for c in &l.itens {
+                    assert_eq!(alfa(c.x, 0), 0);
+                    assert!(alfa(c.x + 4., h / 2) >= 240);
+                    assert_eq!(alfa(c.x + c.largura + 2., h / 2), 0);
+                }
+                assert!(pixels.iter().any(|p| (1..230).contains(&(p >> 24))));
+                assert!(pixels.iter().any(|p| (p & 0xffffff) == 0xffffff));
+            }
+            SelectObject(dc, anterior);
+            DeleteObject(mapa);
+        }
+        DeleteDC(dc);
+    }
+}
