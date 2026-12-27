@@ -4,10 +4,12 @@ mod icones;
 mod interface;
 mod layout;
 mod midia;
+mod painel;
 mod relogio;
 mod render;
 mod tema;
 mod uso;
+mod volume;
 
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
@@ -109,6 +111,9 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
     match msg {
         WM_DPICHANGED => posicionar(hwnd, tecla as u16 as u32),
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => posicionar(hwnd, GetDpiForWindow(hwnd)),
+        WM_TIMER if tecla == 4 => painel::atualizar(hwnd),
+        WM_KEYDOWN if tecla == 27 => painel::mudar(hwnd, false),
+        WM_ACTIVATE if tecla & 0xffff == 0 => painel::mudar(hwnd, false),
         WM_TIMER if tecla == 2 => animacao::atualizar(hwnd),
         WM_TIMER if tecla == 1 => {
             uso::atualizar();
@@ -127,6 +132,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
             KillTimer(hwnd, 3);
+            painel::cancelar(hwnd);
             PostQuitMessage(0);
         }
         _ => return DefWindowProcW(hwnd, msg, tecla, dados),
