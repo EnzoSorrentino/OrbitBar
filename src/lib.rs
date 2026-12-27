@@ -2,11 +2,12 @@ mod acoes;
 mod animacao;
 mod icones;
 mod interface;
+mod layout;
 mod midia;
 mod relogio;
+mod render;
 mod tema;
 mod uso;
-mod vidro;
 
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
@@ -43,7 +44,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         if RegisterClassW(&classe) == 0 {
             return Err(io::Error::last_os_error());
         }
-        let fundo = vidro::criar(instancia, x, y, w, h);
+
         let janela = CreateWindowExW(
             WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST,
             nome,
@@ -53,7 +54,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             y,
             w,
             h,
-            fundo.0,
+            null_mut(),
             null_mut(),
             instancia,
             null_mut(),
@@ -100,14 +101,15 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             tema::carregar();
             InvalidateRect(hwnd, null_mut(), 0);
         }
+        WM_TIMER if tecla == 3 => interface::batida(hwnd),
+        WM_CONTEXTMENU => acoes::menu(hwnd),
         WM_PAINT => interface::pintar(hwnd),
         WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
-        WM_KEYDOWN if tecla == 27 => {
-            DestroyWindow(hwnd);
-        }
+
         WM_DESTROY => {
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
+            KillTimer(hwnd, 3);
             PostQuitMessage(0);
         }
         _ => return DefWindowProcW(hwnd, msg, tecla, dados),

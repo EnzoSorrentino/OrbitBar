@@ -1,174 +1,126 @@
-use crate::relogio;
+use crate::{
+    acoes, animacao,
+    layout::{self, Layout, Modulo},
+    midia::Faixa,
+    render::{self, Tela},
+    tema, uso,
+};
+use std::cell::Cell;
 use windows_sys::Win32::{
     Foundation::*, Graphics::Gdi::*, System::SystemInformation::GetLocalTime,
+    UI::WindowsAndMessaging::*,
 };
-
-const BLOCOS: [(i32, i32); 3] = [(0, 260), (271, 705), (716, 1000)];
-
-pub unsafe fn recortar(hwnd: HWND, w: i32, h: i32) {
-    let total = CreateRectRgn(0, 0, 0, 0);
-    for (a, b) in BLOCOS {
-        let parte = CreateRoundRectRgn(a * w / 1000 + 1, 1, b * w / 1000, h, 22, 22);
-        CombineRgn(total, total, parte, RGN_OR);
-        DeleteObject(parte);
-    }
-    if SetWindowRgn(hwnd, total, 0) == 0 {
-        DeleteObject(total);
-    }
+thread_local! {
+    static BATIDA:Cell<u32>=const{Cell::new(0)};
+    static ANIMANDO:Cell<bool>=const{Cell::new(false)};
+}
+pub unsafe fn batida(hwnd: HWND) {
+    BATIDA.set(BATIDA.get().wrapping_add(1));
+    InvalidateRect(hwnd, std::ptr::null(), 0);
+}
+fn argb(bgr: u32) -> u32 {
+    0xff000000 | (bgr.swap_bytes() >> 8)
 }
 
-struct Tela {
-    dc: HDC,
-    w: i32,
-    h: i32,
-}
-impl Tela {
-    fn x(&self, x: i32) -> i32 {
-        x * self.w / 1000
-    }
-    unsafe fn caixa(&self, a: i32, b: i32, top: i32, cor: u32) {
-        let pincel = CreateSolidBrush(cor);
-        let antigo = SelectObject(self.dc, pincel);
-        let caneta = SelectObject(self.dc, GetStockObject(NULL_PEN));
-        let d = (self.h - 2 * top).min(20);
-        RoundRect(
-            self.dc,
-            self.x(a),
-            top,
-            self.x(b) + 1,
-            self.h - top + 1,
-            d,
-            d,
-        );
-        SelectObject(self.dc, caneta);
-        SelectObject(self.dc, antigo);
-        DeleteObject(pincel);
-    }
-    unsafe fn texto(&self, x: i32, valor: &str, tam: i32, cor: u32, icone: bool) {
-        self.linha(x - 100, x + 100, 0, valor, tam, cor, icone, false);
-    }
-    #[allow(clippy::too_many_arguments)]
-    unsafe fn linha(
-        &self,
-        a: i32,
-        b: i32,
-        y: i32,
-        valor: &str,
-        tam: i32,
-        cor: u32,
-        icone: bool,
-        esquerda: bool,
-    ) {
-        let familia = if icone {
-            windows_sys::w!("Segoe MDL2 Assets")
-        } else {
-            windows_sys::w!("Segoe UI")
-        };
-        let fonte = CreateFontW(
-            -(tam * self.w.min(1100) / 1000).max(9),
-            0,
-            0,
-            0,
-            if icone { 400 } else { 600 },
-            0,
-            0,
-            0,
-            1,
-            0,
-            0,
-            5,
-            0,
-            familia,
-        );
-        let anterior = SelectObject(self.dc, fonte);
-        let mut area = RECT {
-            left: self.x(a),
-            right: self.x(b),
-            top: y,
-            bottom: self.h + y,
-        };
-        let t: Vec<u16> = valor.encode_utf16().collect();
-
-        let flags = (if esquerda {
-            DT_LEFT | DT_END_ELLIPSIS
-        } else {
-            DT_CENTER
-        }) | DT_VCENTER
-            | DT_SINGLELINE
-            | DT_NOPREFIX;
-        // Mantém o texto legível quando a janela atrás da barra é clara.
-        if (!icone || (a + b) / 2 != 546) && (a + b) / 2 != 30 {
-            SetTextColor(self.dc, 0x110d0a);
-            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                let mut sombra = area;
-                OffsetRect(&mut sombra, dx, dy);
-                DrawTextW(self.dc, t.as_ptr(), t.len() as i32, &mut sombra, flags);
+fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, agora: SYSTEMTIME) {
+    let cores = tema::ATUAL.get();
+    let branco = argb(cores.texto);
+    let cinza = argb(cores.suave);
+    let destaque = argb(cores.destaque);
+    for c in &l.itens {
+        let x = c.x;
+        t.caixa(x, 0., c.largura, 36., 18., argb(cores.fundo) & 0xf5ffffff);
+        match c.modulo {
+            Modulo::Apps => {
+                for i in 0..4 {
+                    let centro = x + 21.5 + i as f32 * 31.;
+                    let lado = 21. + animacao::nivel(i) as f32 * 0.025;
+                    if let Some(p) = crate::icones::pixels(i) {
+                        t.imagem(centro - lado / 2., 18. - lado / 2., lado, &p, 32, false);
+                    } else {
+                        t.simbolo(
+                            centro - 12.,
+                            0.,
+                            24.,
+                            36.,
+                            ["\u{e838}", "\u{e70f}", "\u{e8ef}", "\u{e713}"][i],
+                            16.,
+                            branco,
+                        );
+                    }
+                }
             }
-        }
-        SetTextColor(self.dc, cor);
-        DrawTextW(self.dc, t.as_ptr(), t.len() as i32, &mut area, flags);
-        SelectObject(self.dc, anterior);
-        DeleteObject(fonte);
-    }
-}
-
-const CHAVE: u32 = 0x010203;
-
-// A cor GDI usa BGR. A janela em camadas recebe BGRA pré-multiplicado.
-fn vidro(cor: u32, luz: u32, alfa: u32) -> u32 {
-    let canal = |v: u32| ((v.min(255) + luz).min(255) * alfa + 127) / 255;
-    alfa << 24 | canal(cor & 255) << 16 | canal((cor >> 8) & 255) << 8 | canal(cor >> 16)
-}
-fn compor(pixels: &mut [u32], w: i32, h: i32, cor: u32) {
-    for (y, linha) in pixels.chunks_mut(w as usize).enumerate() {
-        let topo = 1.0 - y as f32 / h as f32;
-        let luz = (9.0 + 36.0 * topo.powi(4)) as u32;
-        let tom = vidro(cor, luz, 145);
-        let borda = vidro(0xfff7ef, 0, (48.0 + 98.0 * topo.powi(3)) as u32);
-        let mut inicio = 0;
-        for (a, b) in BLOCOS {
-            let (a, b) = (a * w / 1000, b * w / 1000);
-            linha[inicio..a as usize].fill(0);
-            inicio = b as usize;
-            for x in a..b {
-                let pixel = &mut linha[x as usize];
-                if *pixel != CHAVE {
-                    *pixel |= 0xff000000;
-                    continue;
+            Modulo::Midia => {
+                if let Some(p) = &faixa.capa {
+                    t.imagem(x + 7., 6., 24., p, 48, true);
+                } else {
+                    t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
                 }
-                let dx = (x - a).min(b - 1 - x);
-                let dy = (y as i32).min(h - 1 - y as i32);
-                if dx >= 12 || dy >= 12 {
-                    *pixel = if dx.min(dy) == 0 { borda } else { tom };
-                    continue;
+                let limite = if faixa.artista.is_empty() { 166. } else { 101. };
+                let largura = t.texto(x + 38., 0., limite, 36., &faixa.titulo, 12., true, branco);
+                t.texto(
+                    x + 44. + largura,
+                    0.,
+                    161. - largura,
+                    36.,
+                    &faixa.artista,
+                    12.,
+                    false,
+                    cinza,
+                );
+                // Indicador de reprodução, não uma medição de frequências.
+                for k in 0..5 {
+                    let fase =
+                        (BATIDA.get() % 360) as f32 * std::f32::consts::PI / 9. + k as f32 * 1.7;
+                    let h = if faixa.tocando {
+                        4. + fase.sin().abs() * [5., 10., 7., 9., 4.][k]
+                    } else {
+                        3.
+                    };
+                    t.caixa(x + 211. + k as f32 * 3.6, 18. - h / 2., 2., h, 1., destaque);
                 }
-                // Suaviza a borda externa em um pixel.
-                let distancia = (11.5 - dx as f32).hypot(11.5 - dy as f32);
-                let cobertura = (12.5 - distancia).clamp(0., 1.);
-                let p = if distancia > 11. { borda } else { tom };
-                *pixel = 0;
-                for shift in [0, 8, 16, 24] {
-                    *pixel |= ((((p >> shift) & 255) as f32 * cobertura).round() as u32) << shift;
+            }
+            Modulo::Volume => {
+                for (i, icone) in ["\u{e738}", "\u{e995}", "\u{e710}"].iter().enumerate() {
+                    t.simbolo(
+                        x + 5. + 28. * i as f32,
+                        0.,
+                        28.,
+                        36.,
+                        icone,
+                        if i == 1 { 15. } else { 11. } + animacao::nivel(5 + i) as f32 / 50.,
+                        branco,
+                    );
                 }
+            }
+            Modulo::Uso => {
+                if let Some(v) = valor {
+                    t.simbolo(
+                        x + 8.,
+                        0.,
+                        20.,
+                        36.,
+                        if ram { "\u{e950}" } else { "\u{eea1}" },
+                        15.,
+                        branco,
+                    );
+                    t.anel(x + 44., 18., 7., 1., 0xff49494c);
+                    t.anel(x + 44., 18., 7., v as f32 / 100., destaque);
+                    t.texto(x + 59., 0., 39., 36., &format!("{v}%"), 12., true, branco);
+                }
+            }
+            Modulo::Relogio => {
+                let (hora, data) = crate::relogio::compacto(
+                    agora.wHour,
+                    agora.wMinute,
+                    agora.wDayOfWeek,
+                    agora.wDay,
+                );
+                t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
+                t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
             }
         }
     }
-}
-#[test]
-fn cantos_e_intervalos() {
-    let mut fundo = vec![CHAVE; 1000 * 58];
-    compor(&mut fundo, 1000, 58, 0);
-    assert_eq!(fundo[0], 0);
-    assert_eq!(fundo[29 * 1000 + 265], 0);
-    assert_ne!(fundo[13], 0);
-    assert_eq!(fundo[29 * 1000 + 1] >> 24, 145);
-}
-#[test]
-fn vidro_parcial_e_conteudo_opaco() {
-    let mut linha = [CHAVE, 0, 0x123456, 0xff010203];
-    compor(&mut linha, 4, 1, 0x211c16);
-    assert_eq!(vidro(0x211c16, 9, 145) >> 24, 145);
-    assert_eq!(linha[1..], [0xff000000, 0xff123456, 0xff010203]);
 }
 pub unsafe fn pintar(hwnd: HWND) {
     let mut p: PAINTSTRUCT = std::mem::zeroed();
@@ -201,131 +153,29 @@ pub unsafe fn pintar(hwnd: HWND) {
         return;
     }
     let anterior = SelectObject(dc, bitmap);
-    let tema = crate::tema::ATUAL.get();
-    let t = Tela { dc, w, h };
-    SetBkMode(dc, TRANSPARENT as i32);
-    std::slice::from_raw_parts_mut(bits.cast::<u32>(), w as usize * h as usize).fill(CHAVE);
-    t.caixa(9, 51, 8, tema.destaque);
-    t.texto(30, "◎", 26, 0x241D10, false);
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
-
-    let (nome, artista) = if faixa.titulo.is_empty() {
-        ("Sem reprodução", "Controles de mídia")
-    } else {
-        (faixa.titulo.as_str(), faixa.artista.as_str())
-    };
-    if let Some(pixels) = faixa.capa.as_ref().filter(|p| p.len() == 48 * 48 * 4) {
-        let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-        info.bmiHeader.biWidth = 48;
-        info.bmiHeader.biHeight = -48;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        let lado = t.x(38).min(h - 8);
-        let nivel = SaveDC(dc);
-        let x = t.x(306) - lado / 2;
-        let y = (h - lado) / 2;
-        let recorte = CreateRoundRectRgn(x, y, x + lado + 1, y + lado + 1, 12, 12);
-        SelectClipRgn(dc, recorte);
-        StretchDIBits(
-            dc,
-            x,
-            y,
-            lado,
-            lado,
-            0,
-            0,
-            48,
-            48,
-            pixels.as_ptr().cast(),
-            &info,
-            DIB_RGB_COLORS,
-            SRCCOPY,
-        );
-        RestoreDC(dc, nivel);
-        DeleteObject(recorte);
-    } else {
-        t.texto(306, "\u{e8d6}", 21, tema.destaque, true);
+    let musica = !faixa.titulo.trim().is_empty();
+    let ativo = musica && faixa.tocando;
+    if ativo != ANIMANDO.get() {
+        if ativo {
+            SetTimer(hwnd, 3, 75, None);
+        } else {
+            KillTimer(hwnd, 3);
+        }
+        ANIMANDO.set(ativo);
     }
-    t.linha(335, 476, -9, nome, 15, tema.texto, false, true);
-    t.linha(335, 476, 10, artista, 12, tema.suave, false, true);
-    t.caixa(526, 566, 9, tema.destaque);
+    let (cpu, mem) = uso::USO.get();
+    let ram = acoes::RAM.get();
+    let valor = if ram { mem } else { cpu.map(|v| v as u32) };
+    let l = Layout::novo(w, h, musica, valor.is_some());
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
-    let (cpu, ram) = crate::uso::USO.get();
-    for (y, nome, valor) in [(-9, "CPU", cpu), (10, "RAM", ram.map(u64::from))] {
-        t.linha(731, 772, y, nome, 12, tema.suave, false, false);
-        let valor = valor.map_or_else(|| "—".into(), |p| format!("{p}%"));
-        t.linha(774, 824, y, &valor, 14, tema.texto, false, false);
-    }
-    let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
-    let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
-
-    t.linha(830, 949, -9, &hora, 19, tema.texto, false, false);
-    t.linha(830, 949, 11, &data, 12, tema.destaque, false, false);
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWLP_USERDATA};
-    let hover = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as i32;
-    for (i, &(x, icone)) in crate::acoes::BOTOES.iter().enumerate() {
-        let nivel = crate::animacao::nivel(i);
-        let ativo = hover == x;
-        if nivel > 0 {
-            t.caixa(
-                x - 19,
-                x + 19,
-                12 - 3 * nivel / 100,
-                crate::animacao::misturar(
-                    if x == 546 { tema.destaque } else { tema.fundo },
-                    if x == 970 { 0x544ACC } else { 0x584637 },
-                    nivel,
-                ),
-            );
-        }
-        let imagem = crate::icones::obter(x);
-        if !imagem.is_null() {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{DrawIconEx, DI_NORMAL};
-            let lado = t.x(26 + 5 * nivel / 100).min(h - 6);
-            if DrawIconEx(
-                dc,
-                t.x(x) - lado / 2,
-                (h - lado) / 2,
-                imagem,
-                lado,
-                lado,
-                0,
-                std::ptr::null_mut(),
-                DI_NORMAL,
-            ) != 0
-            {
-                continue;
-            }
-        }
-        t.texto(
-            x,
-            if x == 546 && faixa.tocando {
-                "\u{e769}"
-            } else {
-                icone
-            },
-            if x == 970 { 13 } else { 19 } + nivel * 3 / 100,
-            if x == 546 && !ativo {
-                tema.fundo
-            } else if ativo {
-                tema.destaque
-            } else {
-                tema.texto
-            },
-            true,
-        );
-    }
+    if render::desenhar(dc, w, h, l.escala, |t| {
+        conteudo(t, &l, &faixa, valor, ram, agora)
+    })
+    .is_ok()
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
-        GdiFlush();
-        compor(
-            std::slice::from_raw_parts_mut(bits.cast::<u32>(), w as usize * h as usize),
-            w,
-            h,
-            tema.fundo,
-        );
+        layout::ATUAL.with(|anterior| anterior.replace(l));
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
@@ -349,4 +199,3 @@ pub unsafe fn pintar(hwnd: HWND) {
     DeleteDC(dc);
     EndPaint(hwnd, &p);
 }
-use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
