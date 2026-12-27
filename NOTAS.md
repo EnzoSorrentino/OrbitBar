@@ -44,3 +44,7 @@ Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
 - Uso detalha CPU ou RAM. Ao selecionar Codex, consulta account/rateLimits/read pelo Codex CLI a cada cinco minutos. Exibe o percentual consumido e omite respostas ausentes ou expiradas. Testado com respostas simuladas, sem consultar a conta do usuário. https://developers.openai.com/codex/app-server/
 - Notificações, contador e limpeza dependem do UserNotificationListener, capacidade no manifesto e consentimento. A edição portátil oculta dados sem acesso. Consulte packaging/README.md. Configuração do MSIX fica no LocalFolder. Manifesto e ícones preparados, sem MakeAppx.exe para empacotar e testar o acesso real. https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener
 - cargo fmt --check, cargo build, cargo test (34 aprovados) e cargo build --release. Testes Direct2D em 100%, 125% e 150%. Executável portátil iniciado. Pendentes a avaliação visual e o teste dos controles físicos. Nenhum push até aprovação visual do usuário.
+
+## Publicação v0.4.0
+- Etapa 5 aprovada visualmente. Publicação autorizada com o histórico integral das cinco etapas.
+- Versão portátil Windows x64. Formatação, compilação de desenvolvimento, 34 testes e compilação otimizada aprovados na versão 0.4.0. MSIX opcional ainda sem validação de instalação.
