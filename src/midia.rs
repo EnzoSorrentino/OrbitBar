@@ -7,7 +7,9 @@ use std::{
 };
 use windows::{
     Media::Control::{
+        GlobalSystemMediaTransportControlsSession as Sessao,
         GlobalSystemMediaTransportControlsSessionManager as Manager,
+        GlobalSystemMediaTransportControlsSessionPlaybackInfo as Info,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     },
     Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
@@ -19,6 +21,12 @@ pub struct Faixa {
     pub artista: String,
     pub tocando: bool,
     pub capa: Option<Arc<[u8]>>,
+    pub posicao: Option<f64>,
+    pub duracao: Option<f64>,
+    pub permite_busca: bool,
+    pub anterior: bool,
+    pub proxima: bool,
+    pub alternar: bool,
 }
 
 fn imagem(
@@ -43,6 +51,68 @@ fn imagem(
     Ok(Arc::from(pixels.as_slice()))
 }
 
+// WinRT expressa instantes e intervalos em unidades de 100 ns.
+const TICKS: f64 = 10_000_000.;
+struct Tempo {
+    inicio: i64,
+    tamanho: i64,
+    posicao: f64,
+    busca: Option<(i64, i64)>,
+}
+
+fn intervalo(inicio: i64, fim: i64, posicao: i64) -> Option<(i64, f64)> {
+    let tamanho = fim.checked_sub(inicio)?;
+    if tamanho <= 0 || !(inicio..=fim).contains(&posicao) {
+        return None;
+    }
+    Some((tamanho, (posicao - inicio) as f64 / TICKS))
+}
+
+fn tempo(sessao: &Sessao, info: &Info, tocando: bool) -> Option<Tempo> {
+    let linha = sessao.GetTimelineProperties().ok()?;
+    let inicio = linha.StartTime().ok()?.Duration;
+    let fim = linha.EndTime().ok()?.Duration;
+    let (tamanho, mut posicao) = intervalo(inicio, fim, linha.Position().ok()?.Duration)?;
+    // Só extrapola quando o player fornece taxa, instante e reprodução ativa.
+    if tocando {
+        if let (Ok(data), Ok(taxa), Ok(agora)) = (
+            linha.LastUpdatedTime(),
+            info.PlaybackRate().and_then(|r| r.Value()),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH),
+        ) {
+            let atraso =
+                agora.as_secs_f64() - (data.UniversalTime as f64 / TICKS - 11_644_473_600.);
+            if taxa.is_finite()
+                && taxa > 0.
+                && (0.0..=tamanho as f64 / TICKS / taxa).contains(&atraso)
+            {
+                posicao = (posicao + atraso * taxa).min(tamanho as f64 / TICKS);
+            }
+        }
+    }
+    let busca = linha
+        .MinSeekTime()
+        .ok()
+        .zip(linha.MaxSeekTime().ok())
+        .map(|(a, b)| (a.Duration.max(inicio), b.Duration.min(fim)))
+        .filter(|(a, b)| b > a);
+    Some(Tempo {
+        inicio,
+        tamanho,
+        posicao,
+        busca,
+    })
+}
+#[test]
+fn tempos_validos() {
+    assert_eq!(
+        intervalo(100, 20_000_100, 10_000_100),
+        Some((20_000_000, 1.0))
+    );
+    assert_eq!(intervalo(0, 0, 0), None);
+    assert_eq!(intervalo(0, 15, 16), None);
+    assert_eq!(intervalo(i64::MIN, i64::MAX, 0), None);
+}
 fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa> {
     let sessao = manager.GetCurrentSession()?;
     let dados = sessao.TryGetMediaPropertiesAsync()?.get()?;
@@ -54,12 +124,33 @@ fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa
         } else {
             dados.Thumbnail().and_then(imagem).ok()
         };
-    Ok(Faixa {
+    let info = sessao.GetPlaybackInfo()?;
+    let tocando = info.PlaybackStatus()? == Status::Playing;
+    let tempo = tempo(&sessao, &info, tocando);
+    let controles = info.Controls().ok();
+    let mut faixa = Faixa {
         titulo,
         capa,
         artista,
-        tocando: sessao.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing,
-    })
+        tocando,
+        posicao: tempo.as_ref().map(|t| t.posicao),
+        duracao: tempo.as_ref().map(|t| t.tamanho as f64 / TICKS),
+        ..Default::default()
+    };
+    if let Some(c) = controles {
+        faixa.anterior = c.IsPreviousEnabled().unwrap_or(false);
+        faixa.proxima = c.IsNextEnabled().unwrap_or(false);
+        faixa.permite_busca = c.IsPlaybackPositionEnabled().unwrap_or(false)
+            && tempo.is_some_and(|t| t.busca.is_some());
+        faixa.alternar = c.IsPlayPauseToggleEnabled().unwrap_or(false)
+            || (if tocando {
+                c.IsPauseEnabled()
+            } else {
+                c.IsPlayEnabled()
+            })
+            .unwrap_or(false);
+    }
+    Ok(faixa)
 }
 
 #[derive(Default)]
