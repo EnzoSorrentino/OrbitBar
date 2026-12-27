@@ -6,15 +6,15 @@ use windows_sys::Win32::{
 };
 
 pub const BOTOES: &[(i32, &str)] = &[
-    (165, "\u{e838}"),
-    (210, "\u{e70f}"),
-    (255, "\u{e8ef}"),
-    (300, "\u{e713}"),
-    (390, "\u{e892}"),
-    (447, "\u{e768}"),
-    (504, "\u{e893}"),
-    (557, "\u{e738}"),
-    (611, "\u{e710}"),
+    (86, "\u{e838}"),
+    (132, "\u{e70f}"),
+    (178, "\u{e8ef}"),
+    (224, "\u{e713}"),
+    (500, "\u{e892}"),
+    (546, "\u{e768}"),
+    (592, "\u{e893}"),
+    (636, "\u{e738}"),
+    (677, "\u{e710}"),
     (970, "\u{e711}"),
 ];
 
@@ -32,11 +32,11 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
     if msg == WM_LBUTTONUP {
         // Encaminha o comando à sessão de mídia ativa do Windows.
         let comando = match id {
-            390 => APPCOMMAND_MEDIA_PREVIOUSTRACK,
-            447 => APPCOMMAND_MEDIA_PLAY_PAUSE,
-            504 => APPCOMMAND_MEDIA_NEXTTRACK,
-            557 => APPCOMMAND_VOLUME_DOWN,
-            611 => APPCOMMAND_VOLUME_UP,
+            500 => APPCOMMAND_MEDIA_PREVIOUSTRACK,
+            546 => APPCOMMAND_MEDIA_PLAY_PAUSE,
+            592 => APPCOMMAND_MEDIA_NEXTTRACK,
+            636 => APPCOMMAND_VOLUME_DOWN,
+            677 => APPCOMMAND_VOLUME_UP,
             _ => 0,
         };
         if comando != 0 {
@@ -44,10 +44,10 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
             return;
         }
         let app = match id {
-            165 => "explorer.exe",
-            210 => "notepad.exe",
-            255 => "calc.exe",
-            300 => "explorer.exe",
+            86 => "explorer.exe",
+            132 => "notepad.exe",
+            178 => "calc.exe",
+            224 => "explorer.exe",
             970 => {
                 DestroyWindow(hwnd);
                 return;
@@ -55,7 +55,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
             _ => return,
         };
         let mut comando = Command::new(app);
-        if id == 300 {
+        if id == 224 {
             comando.arg("ms-settings:");
         }
         if comando.spawn().is_err() {
@@ -88,9 +88,9 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
 
 #[test]
 fn cliques() {
-    assert_eq!(alvo(165), 165);
-    assert_eq!(alvo(345), 0);
-    assert_eq!(alvo(447), 447);
+    assert_eq!(alvo(86), 86);
+    assert_eq!(alvo(270), 0);
+    assert_eq!(alvo(546), 546);
     assert_eq!(alvo(970), 970);
 }
 use windows_sys::Win32::System::SystemServices::*;

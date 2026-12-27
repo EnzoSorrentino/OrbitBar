@@ -3,7 +3,7 @@ use windows_sys::Win32::{
     Foundation::*, Graphics::Gdi::*, System::SystemInformation::GetLocalTime,
 };
 
-const BLOCOS: [(i32, i32); 3] = [(0, 338), (352, 655), (669, 1000)];
+const BLOCOS: [(i32, i32); 3] = [(0, 260), (271, 705), (716, 1000)];
 const MENTA: u32 = 0xCAED76;
 const BRANCO: u32 = 0xFDF9F5;
 const CINZA: u32 = 0xC5B8AC;
@@ -48,6 +48,20 @@ impl Tela {
         DeleteObject(pincel);
     }
     unsafe fn texto(&self, x: i32, valor: &str, tam: i32, cor: u32, icone: bool) {
+        self.linha(x - 100, x + 100, 0, valor, tam, cor, icone, false);
+    }
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn linha(
+        &self,
+        a: i32,
+        b: i32,
+        y: i32,
+        valor: &str,
+        tam: i32,
+        cor: u32,
+        icone: bool,
+        esquerda: bool,
+    ) {
         let familia = if icone {
             windows_sys::w!("Segoe MDL2 Assets")
         } else {
@@ -71,10 +85,10 @@ impl Tela {
         );
         let anterior = SelectObject(self.dc, fonte);
         let mut area = RECT {
-            left: self.x(x) - 120,
-            right: self.x(x) + 120,
-            top: 0,
-            bottom: self.h,
+            left: self.x(a),
+            right: self.x(b),
+            top: y,
+            bottom: self.h + y,
         };
         let t: Vec<u16> = valor.encode_utf16().collect();
         SetTextColor(self.dc, cor);
@@ -83,7 +97,13 @@ impl Tela {
             t.as_ptr(),
             t.len() as i32,
             &mut area,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+            (if esquerda {
+                DT_LEFT | DT_END_ELLIPSIS
+            } else {
+                DT_CENTER
+            }) | DT_VCENTER
+                | DT_SINGLELINE
+                | DT_NOPREFIX,
         );
         SelectObject(self.dc, anterior);
         DeleteObject(fonte);
@@ -110,21 +130,23 @@ pub unsafe fn pintar(hwnd: HWND) {
     t.caixa(9, 51, 8, MENTA);
     t.texto(30, "◎", 26, 0x241D10, false);
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
-    let nome = if faixa.titulo.is_empty() {
-        "OrbitBar".into()
+
+    let (nome, artista) = if faixa.titulo.is_empty() {
+        ("Sem reprodução", "Controles de mídia")
     } else {
-        faixa.titulo.chars().take(8).collect::<String>()
+        (faixa.titulo.as_str(), faixa.artista.as_str())
     };
-    t.texto(99, &nome, 14, BRANCO, false);
-    t.texto(533, "\u{e995}", 12, CINZA, true);
-    t.caixa(425, 469, 7, MENTA);
+    t.texto(306, "\u{e8d6}", 21, MENTA, true);
+    t.linha(335, 476, -9, nome, 15, BRANCO, false, true);
+    t.linha(335, 476, 10, artista, 12, CINZA, false, true);
+    t.caixa(526, 566, 9, MENTA);
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
     let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
     let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
-    t.texto(703, "\u{e787}", 18, MENTA, true);
-    t.texto(773, &data, 14, CINZA, false);
-    t.texto(886, &hora, 21, BRANCO, false);
+
+    t.linha(830, 949, -9, &hora, 19, BRANCO, false, false);
+    t.linha(830, 949, 11, &data, 12, MENTA, false, false);
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWLP_USERDATA};
     let hover = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as i32;
     for &(x, icone) in crate::acoes::BOTOES {
@@ -139,13 +161,13 @@ pub unsafe fn pintar(hwnd: HWND) {
         }
         t.texto(
             x,
-            if x == 447 && faixa.tocando {
+            if x == 546 && faixa.tocando {
                 "\u{e769}"
             } else {
                 icone
             },
             if x == 970 { 13 } else { 19 },
-            if x == 447 && !ativo {
+            if x == 546 && !ativo {
                 0x211C16
             } else if ativo {
                 MENTA
