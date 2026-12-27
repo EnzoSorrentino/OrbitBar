@@ -8,6 +8,7 @@ pub enum Modulo {
     Configurar,
     Apps,
     Midia,
+    Notificacoes,
     Volume,
     Uso,
     Relogio,
@@ -17,6 +18,7 @@ pub struct Capsula {
     pub modulo: Modulo,
     pub x: f32,
     pub largura: f32,
+    pub compacta: f32,
 }
 #[derive(Default, Clone)]
 pub struct Layout {
@@ -33,9 +35,9 @@ pub enum Acao {
     Aplicativos,
     App(usize),
     Tocar,
-    Menos,
-    Mudo,
-    Mais,
+    Sistema,
+    Notificacoes,
+    Relogio,
     Uso,
 }
 pub fn largura_apps(n: usize) -> f32 {
@@ -49,17 +51,14 @@ impl Layout {
     pub fn expandido(w: i32, h: i32, midia: bool, uso: bool, progresso: f32) -> Self {
         use Modulo::*;
         let painel = crate::painel::MODULO.get();
-        let progresso = if midia || painel == Apps {
-            progresso.clamp(0., 1.)
-        } else {
-            0.
-        };
+        let progresso = progresso.clamp(0., 1.);
         let mut itens = Vec::new();
         let mut total = 0.;
         let mut reserva = 0_f32;
         let mut compacta = 0.;
 
         let cfg = crate::config::atual();
+        let avisos = crate::notificacoes::total().is_some_and(|n| n > 0);
         for nome in &cfg.ordem {
             if !cfg.ativos.contains(nome) {
                 continue;
@@ -67,15 +66,17 @@ impl Layout {
             let (modulo, largura) = match nome.as_str() {
                 "Apps" => (Apps, largura_apps(cfg.apps.len())),
                 "Mídia" if midia => (Midia, 240.),
-                "Sistema" => (Volume, 94.),
-                "Uso" if uso && cfg.uso != 2 => (Uso, 100.),
-                "Relógio" => (Relogio, 114.),
+                "Notificações" if avisos => (Notificacoes, 88.),
+                "Sistema" => (Volume, crate::sistema::largura()),
+                "Uso" if uso => (Uso, 100.),
+                "Relógio" => (Relogio, if avisos { 142. } else { 114. }),
                 _ => continue,
             };
-            if matches!(modulo, Apps | Midia) {
+            {
                 reserva = reserva.max(PAINEL - largura);
             }
             compacta += largura;
+            let original = largura;
             let largura = if modulo == painel {
                 largura + (PAINEL - largura) * progresso
             } else {
@@ -88,6 +89,7 @@ impl Layout {
                 modulo,
                 x: total,
                 largura,
+                compacta: original,
             });
             total += largura;
         }
@@ -97,6 +99,7 @@ impl Layout {
                 modulo: Configurar,
                 x: 0.,
                 largura: total,
+                compacta: total,
             });
         }
         // A escala permanece estável durante a expansão, inclusive em telas estreitas.
@@ -138,15 +141,10 @@ impl Layout {
                 })
             }
             Modulo::Midia => Some(Acao::Tocar),
-            Modulo::Volume => Some(if local < 32. {
-                Acao::Menos
-            } else if local < 62. {
-                Acao::Mudo
-            } else {
-                Acao::Mais
-            }),
+            Modulo::Volume => Some(Acao::Sistema),
+            Modulo::Notificacoes => Some(Acao::Notificacoes),
+            Modulo::Relogio => Some(Acao::Relogio),
             Modulo::Uso => Some(Acao::Uso),
-            _ => None,
         }
     }
 }
