@@ -1,3 +1,3 @@
 fn main() -> std::io::Result<()> {
-    orbitbar::abrir(1200, 48)
+    orbitbar::abrir(720, 36)
 }
