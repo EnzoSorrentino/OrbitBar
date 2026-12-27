@@ -27,3 +27,8 @@
 - Validação em Windows: cargo fmt --check, cargo build, cargo test (16 aprovados) e cargo build --release. Testados com sessão ativa o desenho, avanço do tempo, Esc, segundo clique e clique externo no relógio. A busca, a troca de faixa e o volume não foram acionados no player real para não interferir na reprodução.
 - Para revisar, inicie uma faixa, clique no título e teste o recolhimento. Verifique em um player compatível os controles de reprodução, busca e volume. Aguardar aprovação visual antes da etapa 3.
 Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
+
+## Etapa 3 · Configurações
+- Janela Win32 com Direct2D e DirectWrite antes da primeira barra e pelo menu Configurar. Salvar grava orbitbar.ini ao lado do executável e aplica as escolhas. Cancelar descarta o rascunho.
+- Seis módulos reordenáveis, cinco temas, até oito executáveis fixados e seleção de CPU, RAM ou Codex. Se nada puder aparecer, a engrenagem permite reabrir as preferências. Notificações e limites do Codex dependem de fontes confiáveis na etapa 5.
+- cargo fmt --check, cargo build, cargo test (20 aprovados) e cargo build --release. Confirmada abertura da janela na primeira execução. Pendente validar visualmente as escolhas, salvar, reabrir pelo menu e reiniciar antes da etapa 4.
