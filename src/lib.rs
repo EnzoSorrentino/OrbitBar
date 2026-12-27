@@ -3,6 +3,7 @@ mod icones;
 mod interface;
 mod midia;
 mod relogio;
+mod tema;
 mod uso;
 
 use std::{io, mem::zeroed, ptr::null_mut};
@@ -59,6 +60,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             UnregisterClassW(nome, instancia);
             return Err(erro);
         }
+        tema::carregar();
         interface::recortar(janela, w, h);
         SetLayeredWindowAttributes(janela, 0, 238, LWA_ALPHA);
         uso::atualizar();
@@ -89,6 +91,10 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
     match msg {
         WM_TIMER if tecla == 1 => {
             uso::atualizar();
+            InvalidateRect(hwnd, null_mut(), 0);
+        }
+        WM_KEYDOWN if tecla == 0x74 => {
+            tema::carregar();
             InvalidateRect(hwnd, null_mut(), 0);
         }
         WM_PAINT => interface::pintar(hwnd),

@@ -19,6 +19,9 @@ pub const BOTOES: &[(i32, &str)] = &[
 ];
 
 fn alvo(x: i32) -> i32 {
+    if (9..=51).contains(&x) {
+        return 30;
+    }
     BOTOES
         .iter()
         .find(|(centro, _)| (x - centro).abs() <= 20)
@@ -30,6 +33,11 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
     let x = (dados as i16 as i32) * 1000 / area.right.max(1);
     let id = if msg == 0x02a3 { 0 } else { alvo(x) };
     if msg == WM_LBUTTONUP {
+        if id == 30 {
+            crate::tema::alternar();
+            InvalidateRect(hwnd, null_mut(), 0);
+            return;
+        }
         // Encaminha o comando à sessão de mídia ativa do Windows.
         let comando = match id {
             500 => APPCOMMAND_MEDIA_PREVIOUSTRACK,

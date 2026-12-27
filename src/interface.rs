@@ -4,9 +4,6 @@ use windows_sys::Win32::{
 };
 
 const BLOCOS: [(i32, i32); 3] = [(0, 260), (271, 705), (716, 1000)];
-const MENTA: u32 = 0xCAED76;
-const BRANCO: u32 = 0xFDF9F5;
-const CINZA: u32 = 0xC5B8AC;
 
 pub unsafe fn recortar(hwnd: HWND, w: i32, h: i32) {
     let total = CreateRectRgn(0, 0, 0, 0);
@@ -120,14 +117,15 @@ pub unsafe fn pintar(hwnd: HWND) {
     let dc = CreateCompatibleDC(destino);
     let bitmap = CreateCompatibleBitmap(destino, w, h);
     let anterior = SelectObject(dc, bitmap);
+    let tema = crate::tema::ATUAL.get();
     let t = Tela { dc, w, h };
     SetBkMode(dc, TRANSPARENT as i32);
     FillRect(dc, &r, GetStockObject(BLACK_BRUSH));
     for (a, b) in BLOCOS {
         t.caixa(a, b, 0, 0x594B40);
-        t.caixa(a + 1, b - 1, 1, 0x211C16);
+        t.caixa(a + 1, b - 1, 1, tema.fundo);
     }
-    t.caixa(9, 51, 8, MENTA);
+    t.caixa(9, 51, 8, tema.destaque);
     t.texto(30, "◎", 26, 0x241D10, false);
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
 
@@ -167,24 +165,24 @@ pub unsafe fn pintar(hwnd: HWND) {
         RestoreDC(dc, nivel);
         DeleteObject(recorte);
     } else {
-        t.texto(306, "\u{e8d6}", 21, MENTA, true);
+        t.texto(306, "\u{e8d6}", 21, tema.destaque, true);
     }
-    t.linha(335, 476, -9, nome, 15, BRANCO, false, true);
-    t.linha(335, 476, 10, artista, 12, CINZA, false, true);
-    t.caixa(526, 566, 9, MENTA);
+    t.linha(335, 476, -9, nome, 15, tema.texto, false, true);
+    t.linha(335, 476, 10, artista, 12, tema.suave, false, true);
+    t.caixa(526, 566, 9, tema.destaque);
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
     let (cpu, ram) = crate::uso::USO.get();
     for (y, nome, valor) in [(-9, "CPU", cpu), (10, "RAM", ram.map(u64::from))] {
-        t.linha(731, 772, y, nome, 12, CINZA, false, false);
+        t.linha(731, 772, y, nome, 12, tema.suave, false, false);
         let valor = valor.map_or_else(|| "—".into(), |p| format!("{p}%"));
-        t.linha(774, 824, y, &valor, 14, BRANCO, false, false);
+        t.linha(774, 824, y, &valor, 14, tema.texto, false, false);
     }
     let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
     let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
 
-    t.linha(830, 949, -9, &hora, 19, BRANCO, false, false);
-    t.linha(830, 949, 11, &data, 12, MENTA, false, false);
+    t.linha(830, 949, -9, &hora, 19, tema.texto, false, false);
+    t.linha(830, 949, 11, &data, 12, tema.destaque, false, false);
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWLP_USERDATA};
     let hover = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as i32;
     for &(x, icone) in crate::acoes::BOTOES {
@@ -225,11 +223,11 @@ pub unsafe fn pintar(hwnd: HWND) {
             },
             if x == 970 { 13 } else { 19 },
             if x == 546 && !ativo {
-                0x211C16
+                tema.fundo
             } else if ativo {
-                MENTA
+                tema.destaque
             } else {
-                BRANCO
+                tema.texto
             },
             true,
         );
