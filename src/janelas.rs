@@ -229,3 +229,50 @@ pub fn abrir(hwnd: HWND, caminho: &str) {
         }
     }
 }
+
+// Envie o atalho inteiro em uma única operação para evitar teclas intercaladas.
+pub fn atalho(indice: usize) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+    let tecla = match indice {
+        0 => None,
+        1 => Some(VK_S),
+        2 => Some(VK_TAB),
+        _ => return,
+    };
+    let evento = |vk, soltar| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: (if soltar { KEYEVENTF_KEYUP } else { 0 })
+                    | (if vk == VK_LWIN {
+                        KEYEVENTF_EXTENDEDKEY
+                    } else {
+                        0
+                    }),
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let mut eventos = vec![evento(VK_LWIN, false)];
+    if let Some(vk) = tecla {
+        eventos.push(evento(vk, false));
+        eventos.push(evento(vk, true));
+    }
+    eventos.push(evento(VK_LWIN, true));
+    unsafe {
+        if [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+            .iter()
+            .any(|&vk| GetAsyncKeyState(vk as i32) < 0)
+        {
+            return;
+        }
+        SendInput(
+            eventos.len() as u32,
+            eventos.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        );
+    }
+}
