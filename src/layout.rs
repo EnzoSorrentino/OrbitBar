@@ -56,6 +56,8 @@ impl Layout {
         };
         let mut itens = Vec::new();
         let mut total = 0.;
+        let mut reserva = 0_f32;
+        let mut compacta = 0.;
 
         let cfg = crate::config::atual();
         for nome in &cfg.ordem {
@@ -70,6 +72,10 @@ impl Layout {
                 "Relógio" => (Relogio, 114.),
                 _ => continue,
             };
+            if matches!(modulo, Apps | Midia) {
+                reserva = reserva.max(PAINEL - largura);
+            }
+            compacta += largura;
             let largura = if modulo == painel {
                 largura + (PAINEL - largura) * progresso
             } else {
@@ -93,7 +99,9 @@ impl Layout {
                 largura: total,
             });
         }
-        let escala = (h as f32 / ALTURA).min(w as f32 / total);
+        // A escala permanece estável durante a expansão, inclusive em telas estreitas.
+        let limite = compacta + reserva + (itens.len() - 1) as f32 * INTERVALO;
+        let escala = (h as f32 / ALTURA).min(w as f32 / (limite.max(total) + 8.));
         let inicio = ((w as f32 - total * escala) / 2.).round() / escala;
         for item in &mut itens {
             item.x += inicio;
