@@ -174,6 +174,12 @@ pub unsafe fn pintar(hwnd: HWND) {
     t.caixa(526, 566, 9, MENTA);
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
+    let (cpu, ram) = crate::uso::USO.get();
+    for (y, nome, valor) in [(-9, "CPU", cpu), (10, "RAM", ram.map(u64::from))] {
+        t.linha(731, 772, y, nome, 12, CINZA, false, false);
+        let valor = valor.map_or_else(|| "—".into(), |p| format!("{p}%"));
+        t.linha(774, 824, y, &valor, 14, BRANCO, false, false);
+    }
     let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
     let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
 

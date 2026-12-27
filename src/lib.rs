@@ -2,6 +2,7 @@ mod acoes;
 mod interface;
 mod midia;
 mod relogio;
+mod uso;
 
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
@@ -59,6 +60,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         }
         interface::recortar(janela, w, h);
         SetLayeredWindowAttributes(janela, 0, 238, LWA_ALPHA);
+        uso::atualizar();
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
@@ -85,6 +87,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER if tecla == 1 => {
+            uso::atualizar();
             InvalidateRect(hwnd, null_mut(), 0);
         }
         WM_PAINT => interface::pintar(hwnd),
