@@ -83,19 +83,7 @@ impl Editor {
             }
             Tema(i) => d.tema = i,
             Uso(i) => d.uso = i,
-            Salvar => {
-                let aparece = d.ativos.iter().any(|m| match m.as_str() {
-                    "Apps" => !d.apps.is_empty(),
-                    "Relógio" | "Sistema" => true,
-                    "Uso" => d.uso < 2,
-                    _ => false,
-                });
-                if aparece {
-                    self.salvo = true;
-                } else {
-                    self.aviso = Some("Ative um módulo sempre disponível para acessar o menu.");
-                }
-            }
+            Salvar => self.salvo = true,
             Cancelar => {}
         }
     }
