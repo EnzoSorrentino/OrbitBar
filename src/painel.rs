@@ -36,6 +36,8 @@ pub unsafe fn mudar(hwnd: HWND, abrir: bool) {
     }));
     if abrir {
         SetFocus(hwnd);
+    } else {
+        cancelar_arraste();
     }
     SetTimer(hwnd, 4, 15, None);
 }
@@ -55,6 +57,7 @@ pub unsafe fn atualizar(hwnd: HWND) {
     }
 }
 pub unsafe fn cancelar(hwnd: HWND) {
+    cancelar_arraste();
     MOVIMENTO.set(None);
     NIVEL.set(0.);
     KillTimer(hwnd, 4);
@@ -124,6 +127,11 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
     t.texto(118., 41., 206., 30., &f.titulo, 19., true, BRANCO);
     t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
     if let (Some(atual), Some(total)) = (f.posicao, f.duracao) {
+        let atual = if ARRASTE.get() == Some(Alvo::Busca) {
+            total * PREVIA.get() as f64
+        } else {
+            atual
+        };
         trilho(
             t,
             22.,
@@ -166,6 +174,11 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
         t.simbolo(215., y - 20., 40., 40., "\u{e893}", 20., BRANCO);
     }
     if let Some(v) = volume::ler() {
+        let v = if ARRASTE.get() == Some(Alvo::Volume) {
+            PREVIA.get()
+        } else {
+            v
+        };
         t.simbolo(12., SOM - 16., 32., 32., "\u{e738}", 13., BRANCO);
         trilho(t, 52., SOM, 186., v, BRANCO, true);
         t.simbolo(244., SOM - 16., 32., 32., "\u{e710}", 13., BRANCO);
@@ -247,6 +260,12 @@ fn controles_condicionais() {
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 thread_local! {
     static ARRASTE:Cell<Option<Alvo>>=const{Cell::new(None)};
+    static PREVIA:Cell<f32>=const{Cell::new(0.)};
+}
+unsafe fn cancelar_arraste() {
+    if ARRASTE.take().is_some() {
+        ReleaseCapture();
+    }
 }
 pub fn soltar() {
     ARRASTE.set(None);
@@ -297,8 +316,13 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
     if msg == WM_MOUSEMOVE {
         SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_HAND));
     }
-    if ARRASTE.get() == Some(Alvo::Volume) {
-        volume::definir(fracao(x, 52., 186.));
+    if let Some(tipo) = ARRASTE.get() {
+        if tipo == Alvo::Volume {
+            PREVIA.set(fracao(x, 52., 186.));
+            volume::definir(PREVIA.get());
+        } else {
+            PREVIA.set(fracao(x, 22., 300.));
+        }
         InvalidateRect(hwnd, std::ptr::null(), 0);
     }
     if msg == WM_LBUTTONUP {
