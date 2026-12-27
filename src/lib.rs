@@ -1,5 +1,6 @@
 mod acoes;
 mod interface;
+mod midia;
 mod relogio;
 
 use std::{io, mem::zeroed, ptr::null_mut};

@@ -109,7 +109,13 @@ pub unsafe fn pintar(hwnd: HWND) {
     }
     t.caixa(9, 51, 8, MENTA);
     t.texto(30, "◎", 26, 0x241D10, false);
-    t.texto(99, "OrbitBar", 17, BRANCO, false);
+    let faixa = crate::midia::PLAYER.with(|p| p.ler());
+    let nome = if faixa.titulo.is_empty() {
+        "OrbitBar".into()
+    } else {
+        faixa.titulo.chars().take(8).collect::<String>()
+    };
+    t.texto(99, &nome, 14, BRANCO, false);
     t.texto(533, "\u{e995}", 12, CINZA, true);
     t.caixa(425, 469, 7, MENTA);
     let mut agora = std::mem::zeroed();
@@ -133,7 +139,11 @@ pub unsafe fn pintar(hwnd: HWND) {
         }
         t.texto(
             x,
-            icone,
+            if x == 447 && faixa.tocando {
+                "\u{e769}"
+            } else {
+                icone
+            },
             if x == 970 { 13 } else { 19 },
             if x == 447 && !ativo {
                 0x211C16
