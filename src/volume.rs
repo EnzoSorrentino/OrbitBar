@@ -25,7 +25,7 @@ enum Comando {
 
 struct Saida {
     enviar: Sender<Comando>,
-    nivel: Arc<Mutex<Option<f32>>>,
+    nivel: Arc<Mutex<Option<(f32, bool)>>>,
 }
 
 thread_local! { static SAIDA: Saida = Saida::iniciar(); }
@@ -79,7 +79,7 @@ fn normalizar(nivel: f32) -> Option<f32> {
 unsafe fn consultar(
     enumerador: &IMMDeviceEnumerator,
     comandos: impl Iterator<Item = Comando>,
-) -> windows::core::Result<f32> {
+) -> windows::core::Result<(f32, bool)> {
     let saida = enumerador.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
     let volume: IAudioEndpointVolume = saida.Activate(CLSCTX_ALL, None)?;
     let mut nivel = volume.GetMasterVolumeLevelScalar()?;
@@ -105,12 +105,16 @@ unsafe fn consultar(
     if alternar_mudo {
         volume.SetMute(!volume.GetMute()?.as_bool(), null())?;
     }
-    Ok(nivel)
+    Ok((nivel, volume.GetMute()?.as_bool()))
 }
 
 /// A primeira leitura pode ficar indisponível até o Core Audio responder.
 pub fn ler() -> Option<f32> {
-    SAIDA.with(|s| s.nivel.lock().ok().and_then(|v| *v))
+    SAIDA.with(|s| s.nivel.lock().ok().and_then(|v| *v).map(|v| v.0))
+}
+
+pub fn silenciado() -> Option<bool> {
+    SAIDA.with(|s| s.nivel.lock().ok().and_then(|v| *v).map(|v| v.1))
 }
 
 fn enviar(comando: Comando) {
