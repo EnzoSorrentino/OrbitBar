@@ -35,6 +35,7 @@ pub enum Acao {
     Uso,
 }
 impl Layout {
+    #[cfg(test)]
     pub fn novo(w: i32, h: i32, midia: bool, uso: bool) -> Self {
         Self::expandido(w, h, midia, uso, 0.)
     }

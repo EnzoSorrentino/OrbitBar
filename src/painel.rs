@@ -237,3 +237,85 @@ fn controles_condicionais() {
     assert_eq!(alvo(110., SOM, &f, false), Alvo::Fechar);
     assert_eq!(tempo(3661.), "1:01:01");
 }
+
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+thread_local! {
+    static ARRASTE:Cell<Option<Alvo>>=const{Cell::new(None)};
+}
+pub fn soltar() {
+    ARRASTE.set(None);
+}
+fn fracao(x: f32, inicio: f32, tamanho: f32) -> f32 {
+    ((x - inicio) / tamanho).clamp(0., 1.)
+}
+pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
+    if !aberto() {
+        return false;
+    }
+    let (x, y, largura, progresso) = crate::layout::ATUAL
+        .with(|l| {
+            let l = l.borrow();
+            let c = l
+                .itens
+                .iter()
+                .find(|c| c.modulo == crate::layout::Modulo::Midia)?;
+            Some((
+                dados as i16 as f32 / l.escala - c.x,
+                (dados >> 16) as i16 as f32 / l.escala,
+                c.largura,
+                l.progresso,
+            ))
+        })
+        .unwrap_or_default();
+    let dentro = (0.0..largura).contains(&x);
+    if !dentro && ARRASTE.get().is_none() {
+        if msg == WM_LBUTTONUP {
+            mudar(hwnd, false);
+        }
+        return false;
+    }
+    if progresso < 1. {
+        if msg == WM_LBUTTONUP {
+            mudar(hwnd, false);
+        }
+        return true;
+    }
+    let f = midia::PLAYER.with(|p| p.ler());
+    let alvo = ARRASTE
+        .get()
+        .unwrap_or_else(|| alvo(x, y, &f, volume::ler().is_some()));
+    if msg == WM_LBUTTONDOWN && matches!(alvo, Alvo::Busca | Alvo::Volume) {
+        SetCapture(hwnd);
+        ARRASTE.set(Some(alvo));
+    }
+    if msg == WM_MOUSEMOVE {
+        SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_HAND));
+    }
+    if ARRASTE.get() == Some(Alvo::Volume) {
+        volume::definir(fracao(x, 52., 186.));
+        InvalidateRect(hwnd, std::ptr::null(), 0);
+    }
+    if msg == WM_LBUTTONUP {
+        if ARRASTE.take().is_some() {
+            ReleaseCapture();
+        }
+        match alvo {
+            Alvo::Anterior => midia::enviar(Comando::Anterior),
+            Alvo::Alternar => midia::enviar(Comando::Alternar),
+            Alvo::Proxima => midia::enviar(Comando::Proxima),
+            Alvo::Busca => midia::enviar(Comando::Buscar(fracao(x, 22., 300.) as f64)),
+            Alvo::Menos => volume::ajustar(-0.02),
+            Alvo::Mais => volume::ajustar(0.02),
+            Alvo::Volume => {}
+            Alvo::Fechar => mudar(hwnd, false),
+        }
+        InvalidateRect(hwnd, std::ptr::null(), 0);
+    }
+    true
+}
+#[test]
+fn limites_de_arraste() {
+    assert_eq!(fracao(-20., 52., 186.), 0.);
+    assert_eq!(fracao(145., 52., 186.), 0.5);
+    assert_eq!(fracao(400., 22., 300.), 1.);
+}

@@ -126,6 +126,8 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_TIMER if tecla == 3 => interface::batida(hwnd),
         WM_CONTEXTMENU => acoes::menu(hwnd),
         WM_PAINT => interface::pintar(hwnd),
+        WM_CAPTURECHANGED => painel::soltar(),
+        WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP if painel::mouse(hwnd, msg, dados) => {}
         WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
 
         WM_DESTROY => {

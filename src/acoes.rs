@@ -6,7 +6,10 @@ use windows_sys::Win32::{
 };
 
 use crate::layout::{Acao, ATUAL};
-use windows_sys::Win32::System::SystemServices::*;
+use crate::{
+    midia::{self, Comando},
+    painel, volume,
+};
 pub const BOTOES: [Acao; 9] = [
     Acao::App(0),
     Acao::App(1),
@@ -21,7 +24,7 @@ pub const BOTOES: [Acao; 9] = [
 thread_local! {pub static RAM:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 
 unsafe fn executar(hwnd: HWND, acao: Acao) {
-    let comando = match acao {
+    match acao {
         Acao::App(indice) => {
             let mut app = match indice {
                 0 | 3 => Command::new("explorer.exe"),
@@ -42,17 +45,16 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
             }
             return;
         }
-        Acao::Tocar => APPCOMMAND_MEDIA_PLAY_PAUSE,
-        Acao::Menos => APPCOMMAND_VOLUME_DOWN,
-        Acao::Mudo => APPCOMMAND_VOLUME_MUTE,
-        Acao::Mais => APPCOMMAND_VOLUME_UP,
+        Acao::Tocar => painel::mudar(hwnd, true),
+        Acao::Menos => volume::ajustar(-0.02),
+        Acao::Mudo => volume::mudo(),
+        Acao::Mais => volume::ajustar(0.02),
         Acao::Uso => {
             RAM.set(!RAM.get());
             InvalidateRect(hwnd, null_mut(), 0);
             return;
         }
     };
-    DefWindowProcW(hwnd, WM_APPCOMMAND, hwnd as usize, (comando as isize) << 16);
 }
 pub unsafe fn menu(hwnd: HWND) {
     let menu = CreatePopupMenu();
@@ -70,8 +72,11 @@ pub unsafe fn menu(hwnd: HWND) {
         ajustes as usize,
         windows_sys::w!("Configurar"),
     );
-    if crate::midia::PLAYER.with(|p| !p.ler().titulo.is_empty()) {
+    let f = midia::PLAYER.with(|p| p.ler());
+    if f.anterior {
         AppendMenuW(menu, MF_STRING, 2, windows_sys::w!("Faixa anterior"));
+    }
+    if f.proxima {
         AppendMenuW(menu, MF_STRING, 3, windows_sys::w!("Próxima faixa"));
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
@@ -94,14 +99,8 @@ pub unsafe fn menu(hwnd: HWND) {
             DestroyWindow(hwnd);
             return;
         }
-        2 | 3 => {
-            let cmd = if escolha == 2 {
-                APPCOMMAND_MEDIA_PREVIOUSTRACK
-            } else {
-                APPCOMMAND_MEDIA_NEXTTRACK
-            };
-            DefWindowProcW(hwnd, WM_APPCOMMAND, hwnd as usize, (cmd as isize) << 16);
-        }
+        2 => midia::enviar(Comando::Anterior),
+        3 => midia::enviar(Comando::Proxima),
         10..=14 => crate::tema::escolher((escolha - 10) as usize),
         20 | 21 => RAM.set(escolha == 21),
         _ => return,
