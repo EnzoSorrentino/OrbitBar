@@ -1,5 +1,5 @@
 use crate::{
-    acoes, animacao,
+    animacao,
     layout::{self, Layout, Modulo},
     midia::Faixa,
     render::{self, Tela},
@@ -57,22 +57,15 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
             alfa,
             || {
                 match c.modulo {
+                    Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
                     Modulo::Apps => {
-                        for i in 0..4 {
+                        for i in 0..((c.largura - 12.) / 31.) as usize {
                             let centro = x + 21.5 + i as f32 * 31.;
                             let lado = 21. + animacao::nivel(i) as f32 * 0.025;
                             if let Some(p) = crate::icones::pixels(i) {
                                 t.imagem(centro - lado / 2., 18. - lado / 2., lado, &p, 32, false);
                             } else {
-                                t.simbolo(
-                                    centro - 12.,
-                                    0.,
-                                    24.,
-                                    36.,
-                                    ["\u{e838}", "\u{e70f}", "\u{e8ef}", "\u{e713}"][i],
-                                    16.,
-                                    branco,
-                                );
+                                t.simbolo(centro - 12., 0., 24., 36., "\u{e71d}", 16., branco);
                             }
                         }
                     }
@@ -120,7 +113,7 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                                 36.,
                                 icone,
                                 if i == 1 { 15. } else { 11. }
-                                    + animacao::nivel(5 + i) as f32 / 50.,
+                                    + animacao::nivel(33 + i) as f32 / 50.,
                                 branco,
                             );
                         }
@@ -181,7 +174,8 @@ pub unsafe fn pintar(hwnd: HWND) {
         return;
     }
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
-    let musica = !faixa.titulo.trim().is_empty();
+    let cfg = crate::config::atual();
+    let musica = cfg.ativos.iter().any(|m| m == "Mídia") && !faixa.titulo.trim().is_empty();
     let ativo = musica && (faixa.tocando || crate::painel::aberto());
     if ativo != ANIMANDO.get() {
         if ativo {
@@ -192,7 +186,7 @@ pub unsafe fn pintar(hwnd: HWND) {
         ANIMANDO.set(ativo);
     }
     let (cpu, mem) = uso::USO.get();
-    let ram = acoes::RAM.get();
+    let ram = cfg.uso == 1;
     let valor = if ram { mem } else { cpu.map(|v| v as u32) };
     if !musica {
         crate::painel::cancelar(hwnd);

@@ -5,6 +5,7 @@ pub const EXTRA: f32 = 246.;
 const INTERVALO: f32 = 6.;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Modulo {
+    Configurar,
     Apps,
     Midia,
     Volume,
@@ -44,16 +45,20 @@ impl Layout {
         let progresso = if midia { progresso.clamp(0., 1.) } else { 0. };
         let mut itens = Vec::new();
         let mut total = 0.;
-        for (modulo, largura) in [
-            (Apps, 136.),
-            (Midia, 240. + (PAINEL - 240.) * progresso),
-            (Volume, 94.),
-            (Uso, 100.),
-            (Relogio, 114.),
-        ] {
-            if (modulo == Midia && !midia) || (modulo == Uso && !uso) {
+
+        let cfg = crate::config::atual();
+        for nome in &cfg.ordem {
+            if !cfg.ativos.contains(nome) {
                 continue;
             }
+            let (modulo, largura) = match nome.as_str() {
+                "Apps" if !cfg.apps.is_empty() => (Apps, 12. + 31. * cfg.apps.len().min(8) as f32),
+                "Mídia" if midia => (Midia, 240. + (PAINEL - 240.) * progresso),
+                "Sistema" => (Volume, 94.),
+                "Uso" if uso && cfg.uso != 2 => (Uso, 100.),
+                "Relógio" => (Relogio, 114.),
+                _ => continue,
+            };
             if total > 0. {
                 total += INTERVALO;
             }
@@ -63,6 +68,14 @@ impl Layout {
                 largura,
             });
             total += largura;
+        }
+        if itens.is_empty() {
+            total = 36.;
+            itens.push(Capsula {
+                modulo: Configurar,
+                x: 0.,
+                largura: total,
+            });
         }
         let escala = (h as f32 / ALTURA).min(w as f32 / total);
         let inicio = ((w as f32 - total * escala) / 2.).round() / escala;
@@ -89,7 +102,7 @@ impl Layout {
             return None;
         }
         match c.modulo {
-            Modulo::Apps if (6.0..130.).contains(&local) => {
+            Modulo::Apps if (6.0..c.largura - 6.).contains(&local) => {
                 Some(Acao::App(((local - 6.) / 31.) as usize))
             }
             Modulo::Midia => Some(Acao::Tocar),
@@ -144,4 +157,22 @@ fn expansao_mantem_centro_e_intervalos() {
             );
         }
     }
+}
+
+#[test]
+fn aplica_ordem_e_mantem_acesso_ao_menu() {
+    let mut c = crate::config::Config::default();
+    c.ordem.reverse();
+    c.ativos = vec!["Relógio".into(), "Sistema".into()];
+    crate::config::aplicar(c.clone());
+    let l = Layout::novo(960, 36, true, true);
+    assert_eq!(l.itens[0].modulo, Modulo::Relogio);
+    assert_eq!(l.itens.len(), 2);
+    c.ativos = vec!["Notificações".into()];
+    crate::config::aplicar(c);
+    assert_eq!(
+        Layout::novo(960, 36, false, false).itens[0].modulo,
+        Modulo::Configurar
+    );
+    crate::config::aplicar(Default::default());
 }
