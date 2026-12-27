@@ -4,10 +4,7 @@ mod relogio;
 
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
-    Foundation::*,
-    Graphics::Gdi::*,
-    System::LibraryLoader::GetModuleHandleW,
-
+    Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW,
     UI::WindowsAndMessaging::*,
 };
 
@@ -40,15 +37,27 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         if RegisterClassW(&classe) == 0 {
             return Err(io::Error::last_os_error());
         }
-        let janela = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST, nome, nome, WS_POPUP, x, y, w, h,
-            null_mut(), null_mut(), instancia, null_mut());
+        let janela = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOPMOST,
+            nome,
+            nome,
+            WS_POPUP,
+            x,
+            y,
+            w,
+            h,
+            null_mut(),
+            null_mut(),
+            instancia,
+            null_mut(),
+        );
         if janela.is_null() {
             let erro = io::Error::last_os_error();
             UnregisterClassW(nome, instancia);
             return Err(erro);
         }
-        interface::recortar(janela,w,h);
-        SetLayeredWindowAttributes(janela,0,238,LWA_ALPHA);
+        interface::recortar(janela, w, h);
+        SetLayeredWindowAttributes(janela, 0, 238, LWA_ALPHA);
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
@@ -61,7 +70,10 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             match GetMessageW(&mut msg, null_mut(), 0, 0) {
                 -1 => return Err(io::Error::last_os_error()),
                 0 => break,
-                _ => { TranslateMessage(&msg); DispatchMessageW(&msg); }
+                _ => {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
             }
         }
         UnregisterClassW(nome, instancia);
@@ -75,8 +87,10 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             InvalidateRect(hwnd, null_mut(), 0);
         }
         WM_PAINT => interface::pintar(hwnd),
-        WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd,msg,dados),
-        WM_KEYDOWN if tecla == 27 => { DestroyWindow(hwnd); }
+        WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
+        WM_KEYDOWN if tecla == 27 => {
+            DestroyWindow(hwnd);
+        }
         WM_DESTROY => {
             KillTimer(hwnd, 1);
             PostQuitMessage(0);
@@ -88,7 +102,12 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
 
 #[test]
 fn centraliza_e_respeita_a_area_util() {
-    let area = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+    let area = RECT {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
     assert_eq!(posicao(area, 1200, 48), (360, 980, 1200, 48));
     assert_eq!(posicao(area, 2400, 48), (0, 980, 1920, 48));
 }
