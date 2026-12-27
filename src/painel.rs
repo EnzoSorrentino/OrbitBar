@@ -103,6 +103,7 @@ fn trilho(t: &Tela, x: f32, y: f32, w: f32, v: f32, cor: u32, interativo: bool) 
 }
 
 pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
+    t.caixa(151., 261., 42., 4., 2., 0xff727278);
     if let Some(capa) = &f.capa {
         t.imagem(20., 18., 82., capa, 192, false);
     } else {
@@ -235,6 +236,11 @@ fn controles_condicionais() {
     assert_eq!(alvo(30., 119., &f, true), Alvo::Busca);
     assert_eq!(alvo(110., SOM, &f, true), Alvo::Volume);
     assert_eq!(alvo(110., SOM, &f, false), Alvo::Fechar);
+    for y in 246..282 {
+        for x in 52..292 {
+            assert_eq!(alvo(x as f32, y as f32, &f, true), Alvo::Fechar);
+        }
+    }
     assert_eq!(tempo(3661.), "1:01:01");
 }
 

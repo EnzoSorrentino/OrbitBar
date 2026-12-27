@@ -45,7 +45,7 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
             let fade = (l.progresso - 0.8) * 5.;
             t.grupo(
                 x + (c.largura - layout::PAINEL) * 0.5,
-                (altura - 256.) * 0.5,
+                (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
                 fade,
                 || crate::painel::desenhar(t, faixa, destaque),
             );
@@ -182,7 +182,7 @@ pub unsafe fn pintar(hwnd: HWND) {
     }
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
     let musica = !faixa.titulo.trim().is_empty();
-    let ativo = musica && faixa.tocando;
+    let ativo = musica && (faixa.tocando || crate::painel::aberto());
     if ativo != ANIMANDO.get() {
         if ativo {
             SetTimer(hwnd, 3, 75, None);

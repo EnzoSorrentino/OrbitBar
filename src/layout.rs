@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 pub const ALTURA: f32 = 36.;
 pub const PAINEL: f32 = 344.;
-pub const EXTRA: f32 = 220.;
+pub const EXTRA: f32 = 246.;
 const INTERVALO: f32 = 6.;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Modulo {
