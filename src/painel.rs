@@ -1,3 +1,4 @@
+use crate::layout::Modulo;
 use std::{cell::Cell, time::Instant};
 use windows_sys::Win32::{
     Foundation::HWND, Graphics::Gdi::InvalidateRect, UI::WindowsAndMessaging::*,
@@ -18,10 +19,21 @@ impl Transicao {
     }
 }
 thread_local! {
+    pub static MODULO:Cell<Modulo>=const{Cell::new(Modulo::Midia)};
     static MOVIMENTO:Cell<Option<Transicao>>=const{Cell::new(None)};
     pub static NIVEL:Cell<f32>=const{Cell::new(0.)};
 }
 
+pub unsafe fn expandir(hwnd: HWND, modulo: Modulo) {
+    if MODULO.get() != modulo {
+        cancelar(hwnd);
+        MODULO.set(modulo);
+    }
+    if modulo == Modulo::Apps {
+        crate::apps::preparar();
+    }
+    mudar(hwnd, true);
+}
 pub fn aberto() -> bool {
     MOVIMENTO.get().is_some_and(|m| m.aberto)
 }
@@ -280,10 +292,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
     let (x, y, largura, progresso) = crate::layout::ATUAL
         .with(|l| {
             let l = l.borrow();
-            let c = l
-                .itens
-                .iter()
-                .find(|c| c.modulo == crate::layout::Modulo::Midia)?;
+            let c = l.itens.iter().find(|c| c.modulo == MODULO.get())?;
             Some((
                 dados as i16 as f32 / l.escala - c.x,
                 (dados >> 16) as i16 as f32 / l.escala,
@@ -302,6 +311,15 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
     if progresso < 1. {
         if msg == WM_LBUTTONUP {
             mudar(hwnd, false);
+        }
+        return true;
+    }
+    if MODULO.get() == Modulo::Apps {
+        if msg == WM_MOUSEMOVE {
+            SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_HAND));
+        }
+        if msg == WM_LBUTTONUP {
+            crate::apps::clicar(hwnd, x, y, false);
         }
         return true;
     }
@@ -348,4 +366,29 @@ fn limites_de_arraste() {
     assert_eq!(fracao(-20., 52., 186.), 0.);
     assert_eq!(fracao(145., 52., 186.), 0.5);
     assert_eq!(fracao(400., 22., 300.), 1.);
+}
+pub unsafe fn contexto_apps(hwnd: HWND) -> bool {
+    if !aberto() || MODULO.get() != Modulo::Apps || NIVEL.get() < 1. {
+        return false;
+    }
+    let mut p = std::mem::zeroed();
+    if GetCursorPos(&mut p) == 0
+        || windows_sys::Win32::Graphics::Gdi::ScreenToClient(hwnd, &mut p) == 0
+    {
+        return false;
+    }
+    let pos = crate::layout::ATUAL.with(|l| {
+        let l = l.borrow();
+        let c = l.itens.iter().find(|c| c.modulo == Modulo::Apps)?;
+        let x = p.x as f32 / l.escala - c.x;
+        (0.0..c.largura)
+            .contains(&x)
+            .then_some((x, p.y as f32 / l.escala))
+    });
+    if let Some((x, y)) = pos {
+        crate::apps::clicar(hwnd, x, y, true);
+        true
+    } else {
+        false
+    }
 }
