@@ -98,9 +98,6 @@ pub fn escolher(i: usize) {
         ATUAL.set(tema);
     }
 }
-pub fn alternar() {
-    escolher((INDICE.get() + 1) % CORES.len());
-}
 #[test]
 fn converte_rgb_e_ignora_erros() {
     let t = personalizar(CORES[0], "destaque=#FFAA11\nfundo=teste");
