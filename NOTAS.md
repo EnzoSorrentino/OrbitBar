@@ -12,3 +12,10 @@
 3. Configuração em português na primeira abertura, ordem, visibilidade, apps e persistência em orbitbar.ini.
 4. Iniciar, Pesquisa, Visão de Tarefas, janelas abertas, fixação e painel de apps.
 5. Sistema, notificações, CPU/RAM/Codex e calendário. Verificar permissão e identidade de pacote para notificações. Sem acesso, ocultar lista e contadores. Ocultar hardware ausente.
+
+## Etapa 1 · entregue para confirmação visual
+- A janela Win32 compõe Direct2D e DirectWrite sobre BGRA com alfa. Sem ativar vidro.rs, sem contorno, preenchimento preto a 96%, 36 DIPs de altura. Ícones nativos em cache. A barra de tarefas original continua intacta.
+- Layout compartilhado pelo desenho e pelos cliques. Quatro atalhos atuais, mídia se houver título, volume, uso e relógio. Sem notificação fictícia. Em pausa, uma faixa com título continua acessível e as barras param. O equalizador representa reprodução, não frequências medidas.
+- Temporário até os painéis: clique na mídia alterna reprodução, menu oferece faixas, −/alto-falante/+ controlam o sistema, clique no uso alterna CPU/RAM. Botão direito abre Configurar (paletas e indicador) ou Fechar OrbitBar. F5 recarrega o INI. A janela completa e a persistência das escolhas do menu entram na etapa 3.
+- Testes: cargo fmt --check, cargo build, cargo test (9 aprovados), cargo build --release. O teste de composição verificou no Direct2D transparência, suavização e lacunas com e sem mídia, a 100%, 125% e 150%, sem mudar a escala do monitor.
+- Verificação visual na máquina: capa e faixa reais, clique CPU/RAM, menu e saída. Corrigidos o símbolo de CPU ausente e a largura do texto musical. Falta aprovação do usuário. Sem etapa 2 iniciada.
