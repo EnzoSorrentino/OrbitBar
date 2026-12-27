@@ -10,30 +10,52 @@ use crate::{
     midia::{self, Comando},
     painel, volume,
 };
-pub const BOTOES: [Acao; 9] = [
-    Acao::App(0),
-    Acao::App(1),
-    Acao::App(2),
-    Acao::App(3),
-    Acao::Tocar,
-    Acao::Menos,
-    Acao::Mudo,
-    Acao::Mais,
-    Acao::Uso,
-];
+pub const NUM_BOTOES: usize = 37;
+
+fn indice(acao: Acao) -> Option<usize> {
+    match acao {
+        Acao::App(i) if i < 32 => Some(i),
+        Acao::App(_) => None,
+        Acao::Tocar => Some(32),
+        Acao::Menos => Some(33),
+        Acao::Mudo => Some(34),
+        Acao::Mais => Some(35),
+        Acao::Uso => Some(36),
+    }
+}
+#[test]
+fn hover_sem_colisao() {
+    assert_eq!(indice(Acao::App(31)), Some(31));
+    assert_eq!(indice(Acao::App(32)), None);
+    assert_eq!(indice(Acao::Menos), Some(33));
+}
 thread_local! {pub static RAM:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
 
 unsafe fn executar(hwnd: HWND, acao: Acao) {
     match acao {
         Acao::App(indice) => {
-            let mut app = match indice {
-                0 | 3 => Command::new("explorer.exe"),
-                1 => Command::new("notepad.exe"),
-                2 => Command::new("calc.exe"),
-                _ => return,
+            let cfg = crate::config::atual();
+            let Some(caminho) = cfg.apps.get(indice) else {
+                return;
             };
-            if indice == 3 {
-                app.arg("ms-settings:");
+            let caminho = std::path::Path::new(caminho);
+            if !caminho.is_absolute()
+                || !caminho
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+            {
+                return;
+            }
+            let mut app = Command::new(caminho);
+            if let Some(raiz) = std::env::var_os("SystemRoot") {
+                let raiz = std::path::PathBuf::from(raiz);
+                if caminho.as_os_str().eq_ignore_ascii_case(
+                    raiz.join(r"ImmersiveControlPanel\SystemSettings.exe")
+                        .as_os_str(),
+                ) {
+                    app = Command::new(raiz.join("explorer.exe"));
+                    app.arg("ms-settings:");
+                }
             }
             if app.spawn().is_err() {
                 MessageBoxW(
@@ -122,9 +144,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
         }
         return;
     }
-    let id = alvo
-        .and_then(|a| BOTOES.iter().position(|b| *b == a))
-        .map_or(0, |i| i + 1);
+    let id = alvo.and_then(indice).map_or(0, |i| i + 1);
     if id != 0 {
         SetCursor(LoadCursorW(null_mut(), IDC_HAND));
     }

@@ -1,10 +1,10 @@
-use crate::acoes::BOTOES;
+use crate::acoes::NUM_BOTOES;
 use std::cell::RefCell;
 use windows_sys::Win32::{
     Foundation::HWND, Graphics::Gdi::InvalidateRect, UI::WindowsAndMessaging::*,
 };
 
-thread_local! {static NIVEIS:RefCell<[u8;BOTOES.len()]>=const{RefCell::new([0;BOTOES.len()])};}
+thread_local! {static NIVEIS:RefCell<[u8;NUM_BOTOES]>=const{RefCell::new([0;NUM_BOTOES])};}
 fn passo(n: u8, ativo: bool) -> u8 {
     if ativo {
         (n + 1).min(9)
@@ -28,7 +28,7 @@ pub unsafe fn atualizar(hwnd: HWND) {
     InvalidateRect(hwnd, std::ptr::null(), 0);
 }
 pub fn nivel(i: usize) -> i32 {
-    let n = NIVEIS.with(|v| v.borrow()[i]) as i32;
+    let n = NIVEIS.with(|v| v.borrow().get(i).copied().unwrap_or(0)) as i32;
     // Interpolação suave com início e fim sem saltos.
     n * n * (27 - 2 * n) * 100 / 729
 }
