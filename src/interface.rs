@@ -197,6 +197,25 @@ pub unsafe fn pintar(hwnd: HWND) {
                 if x == 970 { 0x544ACC } else { 0x584637 },
             );
         }
+        let imagem = crate::icones::obter(x);
+        if !imagem.is_null() {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{DrawIconEx, DI_NORMAL};
+            let lado = t.x(26).min(h - 6);
+            if DrawIconEx(
+                dc,
+                t.x(x) - lado / 2,
+                (h - lado) / 2,
+                imagem,
+                lado,
+                lado,
+                0,
+                std::ptr::null_mut(),
+                DI_NORMAL,
+            ) != 0
+            {
+                continue;
+            }
+        }
         t.texto(
             x,
             if x == 546 && faixa.tocando {

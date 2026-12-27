@@ -1,4 +1,5 @@
 mod acoes;
+mod icones;
 mod interface;
 mod midia;
 mod relogio;
