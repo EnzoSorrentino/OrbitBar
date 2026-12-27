@@ -147,6 +147,7 @@ pub fn atualizar() {
         if cfg.uso != 2 || !cfg.ativos.iter().any(|m| m == "Uso") {
             c.dados = [None, None];
             c.inicio = None;
+            c.pendente = None;
             return;
         }
         if let Some(p) = &c.pendente {
@@ -163,8 +164,8 @@ pub fn atualizar() {
         {
             return;
         }
+        // A amostra ainda válida continua visível enquanto a atualização está em curso.
         c.inicio = Some(Instant::now());
-        c.dados = [None, None];
         let (tx, rx) = mpsc::channel();
         c.pendente = Some(rx);
         let _ = thread::Builder::new().spawn(move || {
