@@ -88,20 +88,25 @@ impl Tela {
             bottom: self.h + y,
         };
         let t: Vec<u16> = valor.encode_utf16().collect();
+
+        let flags = (if esquerda {
+            DT_LEFT | DT_END_ELLIPSIS
+        } else {
+            DT_CENTER
+        }) | DT_VCENTER
+            | DT_SINGLELINE
+            | DT_NOPREFIX;
+        // Mantém o texto legível quando a janela atrás da barra é clara.
+        if TRANSPARENTE.get() && (!icone || (a + b) / 2 != 546) && (a + b) / 2 != 30 {
+            SetTextColor(self.dc, 0x110d0a);
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                let mut sombra = area;
+                OffsetRect(&mut sombra, dx, dy);
+                DrawTextW(self.dc, t.as_ptr(), t.len() as i32, &mut sombra, flags);
+            }
+        }
         SetTextColor(self.dc, cor);
-        DrawTextW(
-            self.dc,
-            t.as_ptr(),
-            t.len() as i32,
-            &mut area,
-            (if esquerda {
-                DT_LEFT | DT_END_ELLIPSIS
-            } else {
-                DT_CENTER
-            }) | DT_VCENTER
-                | DT_SINGLELINE
-                | DT_NOPREFIX,
-        );
+        DrawTextW(self.dc, t.as_ptr(), t.len() as i32, &mut area, flags);
         SelectObject(self.dc, anterior);
         DeleteObject(fonte);
     }
