@@ -136,7 +136,39 @@ pub unsafe fn pintar(hwnd: HWND) {
     } else {
         (faixa.titulo.as_str(), faixa.artista.as_str())
     };
-    t.texto(306, "\u{e8d6}", 21, MENTA, true);
+    if let Some(pixels) = faixa.capa.as_ref().filter(|p| p.len() == 48 * 48 * 4) {
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = 48;
+        info.bmiHeader.biHeight = -48;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let lado = t.x(38).min(h - 8);
+        let nivel = SaveDC(dc);
+        let x = t.x(306) - lado / 2;
+        let y = (h - lado) / 2;
+        let recorte = CreateRoundRectRgn(x, y, x + lado + 1, y + lado + 1, 12, 12);
+        SelectClipRgn(dc, recorte);
+        StretchDIBits(
+            dc,
+            x,
+            y,
+            lado,
+            lado,
+            0,
+            0,
+            48,
+            48,
+            pixels.as_ptr().cast(),
+            &info,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
+        RestoreDC(dc, nivel);
+        DeleteObject(recorte);
+    } else {
+        t.texto(306, "\u{e8d6}", 21, MENTA, true);
+    }
     t.linha(335, 476, -9, nome, 15, BRANCO, false, true);
     t.linha(335, 476, 10, artista, 12, CINZA, false, true);
     t.caixa(526, 566, 9, MENTA);

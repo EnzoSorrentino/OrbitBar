@@ -18,14 +18,46 @@ pub struct Faixa {
     pub titulo: String,
     pub artista: String,
     pub tocando: bool,
+    pub capa: Option<Arc<[u8]>>,
 }
 
-fn consultar(manager: &Manager) -> windows::core::Result<Faixa> {
+fn imagem(
+    stream: windows::Storage::Streams::IRandomAccessStreamReference,
+) -> windows::core::Result<Arc<[u8]>> {
+    use windows::Graphics::Imaging::*;
+    let arquivo = stream.OpenReadAsync()?.get()?;
+    let decoder = BitmapDecoder::CreateAsync(&arquivo)?.get()?;
+    let transform = BitmapTransform::new()?;
+    transform.SetScaledWidth(48)?;
+    transform.SetScaledHeight(48)?;
+    let pixels = decoder
+        .GetPixelDataTransformedAsync(
+            BitmapPixelFormat::Bgra8,
+            BitmapAlphaMode::Ignore,
+            &transform,
+            ExifOrientationMode::IgnoreExifOrientation,
+            ColorManagementMode::DoNotColorManage,
+        )?
+        .get()?
+        .DetachPixelData()?;
+    Ok(Arc::from(pixels.as_slice()))
+}
+
+fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa> {
     let sessao = manager.GetCurrentSession()?;
     let dados = sessao.TryGetMediaPropertiesAsync()?.get()?;
+    let titulo = dados.Title()?.to_string_lossy();
+    let artista = dados.Artist()?.to_string_lossy();
+    let capa =
+        if anterior.titulo == titulo && anterior.artista == artista && anterior.capa.is_some() {
+            anterior.capa.clone()
+        } else {
+            dados.Thumbnail().and_then(imagem).ok()
+        };
     Ok(Faixa {
-        titulo: dados.Title()?.to_string_lossy(),
-        artista: dados.Artist()?.to_string_lossy(),
+        titulo,
+        capa,
+        artista,
         tocando: sessao.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing,
     })
 }
@@ -52,9 +84,10 @@ impl Player {
                     if manager.is_none() {
                         manager = Manager::RequestAsync().and_then(|op| op.get()).ok();
                     }
+                    let anterior = atual.lock().map(|v| v.clone()).unwrap_or_default();
                     let faixa = manager
                         .as_ref()
-                        .and_then(|m| consultar(m).ok())
+                        .and_then(|m| consultar(m, &anterior).ok())
                         .unwrap_or_default();
                     if let Ok(mut valor) = atual.lock() {
                         *valor = faixa;
