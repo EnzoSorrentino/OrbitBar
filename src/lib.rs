@@ -43,7 +43,13 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         if RegisterClassW(&classe) == 0 {
             return Err(io::Error::last_os_error());
         }
-        let fundo = vidro::criar(instancia, x, y, w, h);
+        let transparente = std::env::var_os("ORBITBAR_VIDRO").is_none();
+        interface::TRANSPARENTE.set(transparente);
+        let fundo = if transparente {
+            vidro::Vidro(null_mut())
+        } else {
+            vidro::criar(instancia, x, y, w, h)
+        };
         let janela = CreateWindowExW(
             WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST,
             nome,
@@ -65,12 +71,14 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         }
         tema::carregar();
         interface::recortar(janela, w, h);
-        SetLayeredWindowAttributes(
-            janela,
-            0,
-            if fundo.0.is_null() { 235 } else { 204 },
-            LWA_ALPHA,
-        );
+        if !transparente {
+            SetLayeredWindowAttributes(
+                janela,
+                0,
+                if fundo.0.is_null() { 235 } else { 204 },
+                LWA_ALPHA,
+            );
+        }
         uso::atualizar();
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {

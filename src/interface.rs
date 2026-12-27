@@ -107,6 +107,26 @@ impl Tela {
     }
 }
 
+thread_local! {pub static TRANSPARENTE: std::cell::Cell<bool> = const {std::cell::Cell::new(true)};}
+
+// GDI grava BGR. A composição do Windows exige alfa pré-multiplicado.
+const CHAVE: u32 = 0x010203;
+fn compor(pixels: &mut [u32]) {
+    for pixel in pixels {
+        // Alfa mínimo mantém a área clicável mesmo entre os traços dos ícones.
+        *pixel = if *pixel == CHAVE {
+            0x01000000
+        } else {
+            *pixel | 0xff000000
+        };
+    }
+}
+#[test]
+fn fundo_invisivel_e_conteudo_opaco() {
+    let mut linha = [CHAVE, 0, 0x123456, 0xff010203];
+    compor(&mut linha);
+    assert_eq!(linha, [0x01000000, 0xff000000, 0xff123456, 0xff010203]);
+}
 pub unsafe fn pintar(hwnd: HWND) {
     let mut p: PAINTSTRUCT = std::mem::zeroed();
     let destino = BeginPaint(hwnd, &mut p);
@@ -115,15 +135,40 @@ pub unsafe fn pintar(hwnd: HWND) {
     let (w, h) = (r.right, r.bottom);
     // Desenha em memória para evitar piscadas ao mudar o segundo.
     let dc = CreateCompatibleDC(destino);
-    let bitmap = CreateCompatibleBitmap(destino, w, h);
+    let transparente = TRANSPARENTE.get();
+    let mut info: BITMAPINFO = std::mem::zeroed();
+    info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+    info.bmiHeader.biWidth = w;
+    info.bmiHeader.biHeight = -h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    let mut bits = std::ptr::null_mut();
+    let bitmap = CreateDIBSection(
+        dc,
+        &info,
+        DIB_RGB_COLORS,
+        &mut bits,
+        std::ptr::null_mut(),
+        0,
+    );
+    if bitmap.is_null() || bits.is_null() || w <= 0 || h <= 0 {
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        EndPaint(hwnd, &p);
+        return;
+    }
     let anterior = SelectObject(dc, bitmap);
     let tema = crate::tema::ATUAL.get();
     let t = Tela { dc, w, h };
     SetBkMode(dc, TRANSPARENT as i32);
-    FillRect(dc, &r, GetStockObject(BLACK_BRUSH));
-    for (a, b) in BLOCOS {
-        t.caixa(a, b, 0, 0x594B40);
-        t.caixa(a + 1, b - 1, 1, tema.fundo);
+    if transparente {
+        std::slice::from_raw_parts_mut(bits.cast::<u32>(), w as usize * h as usize).fill(CHAVE);
+    } else {
+        FillRect(dc, &r, GetStockObject(BLACK_BRUSH));
+        for (a, b) in BLOCOS {
+            t.caixa(a, b, 0, 0x594B40);
+            t.caixa(a + 1, b - 1, 1, tema.fundo);
+        }
     }
     t.caixa(9, 51, 8, tema.destaque);
     t.texto(30, "◎", 26, 0x241D10, false);
@@ -237,7 +282,33 @@ pub unsafe fn pintar(hwnd: HWND) {
             true,
         );
     }
-    BitBlt(destino, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    if transparente {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
+        GdiFlush();
+        compor(std::slice::from_raw_parts_mut(
+            bits.cast::<u32>(),
+            w as usize * h as usize,
+        ));
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        UpdateLayeredWindow(
+            hwnd,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            &SIZE { cx: w, cy: h },
+            dc,
+            &POINT { x: 0, y: 0 },
+            0,
+            &blend,
+            ULW_ALPHA,
+        );
+    } else {
+        BitBlt(destino, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    }
     SelectObject(dc, anterior);
     DeleteObject(bitmap);
     DeleteDC(dc);
