@@ -30,37 +30,74 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
     for c in &l.itens {
         let x = c.x;
 
-        let musica = c.modulo == Modulo::Midia;
-        let altura = if musica { l.base + 36. } else { 36. };
-        let y = if musica { 0. } else { l.base };
+        let expandindo = c.modulo == crate::painel::MODULO.get();
+        let n = crate::config::atual().apps.len();
+        let compacta = if c.modulo == Modulo::Apps {
+            layout::largura_apps(n)
+        } else {
+            240.
+        };
+        let altura = if expandindo { l.base + 36. } else { 36. };
+        let y = if expandindo { 0. } else { l.base };
         t.caixa(
             x,
             y,
             c.largura,
             altura,
-            18. + if musica { 6. * l.progresso } else { 0. },
+            18. + if expandindo { 6. * l.progresso } else { 0. },
             argb(cores.fundo) & 0xf5ffffff,
         );
-        if musica && l.progresso > 0.80 {
+        if expandindo && l.progresso > 0.80 {
             let fade = (l.progresso - 0.8) * 5.;
             t.grupo(
                 x + (c.largura - layout::PAINEL) * 0.5,
                 (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
                 fade,
-                || crate::painel::desenhar(t, faixa, destaque),
+                || {
+                    if c.modulo == Modulo::Apps {
+                        crate::apps::desenhar(t, destaque)
+                    } else {
+                        crate::painel::desenhar(t, faixa, destaque)
+                    }
+                },
             );
         }
-        let alfa = if musica { 1. - l.progresso * 3. } else { 1. };
+        let alfa = if expandindo {
+            1. - l.progresso * 3.
+        } else {
+            1.
+        };
         t.grupo(
-            if musica { (c.largura - 240.) * 0.5 } else { 0. },
+            if expandindo {
+                (c.largura - compacta) * 0.5
+            } else {
+                0.
+            },
             l.base,
             alfa,
             || {
                 match c.modulo {
                     Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
                     Modulo::Apps => {
-                        for i in 0..((c.largura - 12.) / 31.) as usize {
-                            let centro = x + 21.5 + i as f32 * 31.;
+                        for k in 0..4 {
+                            t.caixa(
+                                x + 14. + (k % 2) as f32 * 8.,
+                                11. + (k / 2) as f32 * 8.,
+                                6.5,
+                                6.5,
+                                1.,
+                                0xff59b7ff,
+                            );
+                        }
+                        t.simbolo(x + 36., 0., 30., 36., "\u{e721}", 14., branco);
+                        t.caixa(x + 77., 11., 11., 10., 2., cinza);
+                        t.caixa(x + 73., 14., 12., 10., 2., branco);
+                        t.caixa(x + 74.4, 15.4, 9.2, 7.2, 1., argb(cores.fundo));
+                        if n > 0 {
+                            t.caixa(x + 103.5, 10., 1., 16., 0.5, 0x65aaaaae);
+                        }
+                        for i in 0..n {
+                            let centro = x + 127.5 + i as f32 * 31.;
                             let lado = 21. + animacao::nivel(i) as f32 * 0.025;
                             if let Some(p) = crate::icones::pixels(i) {
                                 t.imagem(centro - lado / 2., 18. - lado / 2., lado, &p, 32, false);
@@ -188,7 +225,7 @@ pub unsafe fn pintar(hwnd: HWND) {
     let (cpu, mem) = uso::USO.get();
     let ram = cfg.uso == 1;
     let valor = if ram { mem } else { cpu.map(|v| v as u32) };
-    if !musica {
+    if !musica && crate::painel::MODULO.get() == Modulo::Midia {
         crate::painel::cancelar(hwnd);
     }
     let l = Layout::expandido(
