@@ -15,5 +15,5 @@ version = "0.58"
 features = ["Foundation", "Media_Control", "Storage_Streams", "Graphics_Imaging", "Win32_System_WinRT",
     "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging",
-    "Foundation_Numerics"
+    "Foundation_Numerics", "Win32_Media_Audio_Endpoints", "Win32_System_Com"
 ]
