@@ -1,10 +1,12 @@
 mod acoes;
 mod animacao;
+mod apps;
 mod config;
 mod configuracao;
 mod desktop;
 mod icones;
 mod interface;
+mod janelas;
 mod layout;
 mod midia;
 mod painel;
@@ -82,7 +84,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             return Ok(());
         };
         config::aplicar(dados);
-        let largura = largura.max(956);
+        let largura = largura.max(1040);
         MEDIDAS.set((largura, altura));
         let mut area: RECT = zeroed();
         if SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0) == 0 {
