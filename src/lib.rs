@@ -1,8 +1,11 @@
+mod relogio;
+
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     System::LibraryLoader::GetModuleHandleW,
+    System::SystemInformation::GetLocalTime,
     UI::WindowsAndMessaging::*,
 };
 
@@ -47,6 +50,11 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             DeleteObject(regiao);
         }
         ShowWindow(janela, SW_SHOW);
+        if SetTimer(janela, 1, 1000, None) == 0 {
+            DestroyWindow(janela);
+            UnregisterClassW(nome, instancia);
+            return Err(io::Error::other("Não foi possível iniciar o relógio"));
+        }
         // Aguarda eventos sem consumir CPU em um loop de consultas.
         let mut msg: MSG = zeroed();
         loop {
@@ -63,6 +71,9 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
 
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPARAM) -> LRESULT {
     match msg {
+        WM_TIMER if tecla == 1 => {
+            InvalidateRect(hwnd, null_mut(), 0);
+        }
         WM_PAINT => {
             let mut pintura: PAINTSTRUCT = zeroed();
             let dc = BeginPaint(hwnd, &mut pintura);
@@ -73,14 +84,21 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             DeleteObject(fundo);
             SetBkMode(dc, TRANSPARENT as i32);
             SetTextColor(dc, 0xE3FACA);
-            let mut texto: Vec<u16> = "OrbitBar    •    Online    |    Clique para fechar".encode_utf16().collect();
+            let mut agora: SYSTEMTIME = zeroed();
+            GetLocalTime(&mut agora);
+            let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
+            let mut texto: Vec<u16> = format!("OrbitBar    •    {hora}    |    Clique para fechar")
+                .encode_utf16().collect();
             DrawTextW(dc, texto.as_mut_ptr(), texto.len() as i32, &mut area,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             EndPaint(hwnd, &pintura);
         }
         WM_LBUTTONUP => { DestroyWindow(hwnd); }
         WM_KEYDOWN if tecla == 27 => { DestroyWindow(hwnd); }
-        WM_DESTROY => PostQuitMessage(0),
+        WM_DESTROY => {
+            KillTimer(hwnd, 1);
+            PostQuitMessage(0);
+        }
         _ => return DefWindowProcW(hwnd, msg, tecla, dados),
     }
     0
