@@ -29,8 +29,6 @@ fn hover_sem_colisao() {
     assert_eq!(indice(Acao::App(32)), None);
     assert_eq!(indice(Acao::Menos), Some(33));
 }
-thread_local! {pub static RAM:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
-
 unsafe fn executar(hwnd: HWND, acao: Acao) {
     match acao {
         Acao::App(indice) => {
@@ -72,7 +70,9 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
         Acao::Mudo => volume::mudo(),
         Acao::Mais => volume::ajustar(0.02),
         Acao::Uso => {
-            RAM.set(!RAM.get());
+            let mut cfg = crate::config::atual();
+            cfg.uso = if cfg.uso == 0 { 1 } else { 0 };
+            crate::config::aplicar(cfg);
             InvalidateRect(hwnd, null_mut(), 0);
             return;
         }
@@ -80,20 +80,7 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
 }
 pub unsafe fn menu(hwnd: HWND) {
     let menu = CreatePopupMenu();
-    let ajustes = CreatePopupMenu();
-    for (i, nome) in crate::tema::NOMES.iter().enumerate() {
-        let nome: Vec<_> = format!("Tema · {nome}").encode_utf16().chain([0]).collect();
-        AppendMenuW(ajustes, MF_STRING, 10 + i, nome.as_ptr());
-    }
-    AppendMenuW(ajustes, MF_SEPARATOR, 0, null_mut());
-    AppendMenuW(ajustes, MF_STRING, 20, windows_sys::w!("Exibir CPU"));
-    AppendMenuW(ajustes, MF_STRING, 21, windows_sys::w!("Exibir RAM"));
-    AppendMenuW(
-        menu,
-        MF_POPUP,
-        ajustes as usize,
-        windows_sys::w!("Configurar"),
-    );
+    AppendMenuW(menu, MF_STRING, 4, windows_sys::w!("Configurar"));
     let f = midia::PLAYER.with(|p| p.ler());
     if f.anterior {
         AppendMenuW(menu, MF_STRING, 2, windows_sys::w!("Faixa anterior"));
@@ -123,8 +110,9 @@ pub unsafe fn menu(hwnd: HWND) {
         }
         2 => midia::enviar(Comando::Anterior),
         3 => midia::enviar(Comando::Proxima),
-        10..=14 => crate::tema::escolher((escolha - 10) as usize),
-        20 | 21 => RAM.set(escolha == 21),
+        4 => {
+            PostMessageW(hwnd, WM_APP + 12, 0, 0);
+        }
         _ => return,
     }
     InvalidateRect(hwnd, null_mut(), 0);
