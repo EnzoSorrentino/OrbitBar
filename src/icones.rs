@@ -31,7 +31,7 @@ pub fn pixels(indice: usize) -> Imagem {
         imagem
     })
 }
-fn extrair(nome: &str) -> Imagem {
+pub fn extrair(nome: &str) -> Imagem {
     let caminho = std::path::Path::new(nome);
     if !caminho.is_absolute() {
         return None;
