@@ -29,12 +29,17 @@ thread_local! {pub static ATUAL:RefCell<Layout>=RefCell::new(Layout::default());
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Acao {
     Configurar,
+    Atalho(usize),
+    Aplicativos,
     App(usize),
     Tocar,
     Menos,
     Mudo,
     Mais,
     Uso,
+}
+pub fn largura_apps(n: usize) -> f32 {
+    118. + 31. * n.min(8) as f32
 }
 impl Layout {
     #[cfg(test)]
@@ -43,7 +48,12 @@ impl Layout {
     }
     pub fn expandido(w: i32, h: i32, midia: bool, uso: bool, progresso: f32) -> Self {
         use Modulo::*;
-        let progresso = if midia { progresso.clamp(0., 1.) } else { 0. };
+        let painel = crate::painel::MODULO.get();
+        let progresso = if midia || painel == Apps {
+            progresso.clamp(0., 1.)
+        } else {
+            0.
+        };
         let mut itens = Vec::new();
         let mut total = 0.;
 
@@ -53,12 +63,17 @@ impl Layout {
                 continue;
             }
             let (modulo, largura) = match nome.as_str() {
-                "Apps" if !cfg.apps.is_empty() => (Apps, 12. + 31. * cfg.apps.len().min(8) as f32),
-                "Mídia" if midia => (Midia, 240. + (PAINEL - 240.) * progresso),
+                "Apps" => (Apps, largura_apps(cfg.apps.len())),
+                "Mídia" if midia => (Midia, 240.),
                 "Sistema" => (Volume, 94.),
                 "Uso" if uso && cfg.uso != 2 => (Uso, 100.),
                 "Relógio" => (Relogio, 114.),
                 _ => continue,
+            };
+            let largura = if modulo == painel {
+                largura + (PAINEL - largura) * progresso
+            } else {
+                largura
             };
             if total > 0. {
                 total += INTERVALO;
@@ -104,8 +119,15 @@ impl Layout {
         }
         match c.modulo {
             Modulo::Configurar => Some(Acao::Configurar),
-            Modulo::Apps if (6.0..c.largura - 6.).contains(&local) => {
-                Some(Acao::App(((local - 6.) / 31.) as usize))
+            Modulo::Apps => {
+                let i = ((local - 112.) / 31.) as usize;
+                Some(if (6.0..96.).contains(&local) && (5.0..31.).contains(&y) {
+                    Acao::Atalho(((local - 6.) / 30.) as usize)
+                } else if (112.0..c.largura - 6.).contains(&local) && (5.0..31.).contains(&y) {
+                    Acao::App(i)
+                } else {
+                    Acao::Aplicativos
+                })
             }
             Modulo::Midia => Some(Acao::Tocar),
             Modulo::Volume => Some(if local < 32. {
@@ -128,9 +150,12 @@ fn escala_intervalos_e_centralizacao() {
             let primeiro = l.itens[0].x;
             let fim = l.itens.last().unwrap();
             assert!(((primeiro + fim.x + fim.largura) * l.escala - 1400.).abs() < 1.1);
-            assert_eq!(l.alvo(((primeiro + 139.) * l.escala) as i32, h / 2), None);
             assert_eq!(
-                l.alvo(((primeiro + 22.) * l.escala) as i32, h / 2),
+                l.alvo(((primeiro + largura_apps(4) + 3.) * l.escala) as i32, h / 2),
+                None
+            );
+            assert_eq!(
+                l.alvo(((primeiro + 127.) * l.escala) as i32, h / 2),
                 Some(Acao::App(0))
             );
             assert_eq!(l.itens.len(), if musica { 5 } else { 4 });
@@ -176,5 +201,20 @@ fn aplica_ordem_e_mantem_acesso_ao_menu() {
         Layout::novo(960, 36, false, false).itens[0].modulo,
         Modulo::Configurar
     );
+    crate::config::aplicar(Default::default());
+}
+#[test]
+fn atalhos_e_separador_sem_fixados() {
+    let mut cfg = crate::config::Config::default();
+    cfg.apps.clear();
+    crate::config::aplicar(cfg);
+    for h in [36, 45, 54] {
+        let l = Layout::novo(1200, h, false, true);
+        let clicar = |x: f32| l.alvo(((l.itens[0].x + x) * l.escala).round() as i32, h / 2);
+        for i in 0..3 {
+            assert_eq!(clicar(21. + 30. * i as f32), Some(Acao::Atalho(i)));
+        }
+        assert_eq!(clicar(104.), Some(Acao::Aplicativos));
+    }
     crate::config::aplicar(Default::default());
 }
