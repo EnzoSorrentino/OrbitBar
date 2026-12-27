@@ -303,7 +303,7 @@ impl Editor {
             519.,
             770.,
             29.,
-            "Notificações e limites do Codex ficam ocultos até a integração na etapa 5.",
+            "Notificações exigem permissão no pacote MSIX. O indicador do Codex requer o CLI conectado.",
             13.,
             false,
             CINZA,
