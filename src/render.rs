@@ -65,6 +65,25 @@ pub fn desenhar(
 }
 
 impl Tela {
+    /// Transforma só o grupo desenhado, sem alterar a posição da janela.
+    pub fn grupo(&self, x: f32, y: f32, opacidade: f32, desenhar: impl FnOnce()) {
+        if opacidade <= 0.0 {
+            return;
+        }
+        unsafe {
+            let mut original = Matrix3x2::default();
+            self.alvo.GetTransform(&mut original);
+            let mut m = original;
+            m.M31 += x;
+            m.M32 += y;
+            self.alvo.SetTransform(&m);
+            let anterior = self.pincel.GetOpacity();
+            self.pincel.SetOpacity(anterior * opacidade.clamp(0., 1.));
+            desenhar();
+            self.pincel.SetOpacity(anterior);
+            self.alvo.SetTransform(&original);
+        }
+    }
     fn nova() -> Result<Self> {
         unsafe {
             let fabrica: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
@@ -263,7 +282,7 @@ impl Tela {
             ) else {
                 return;
             };
-            if redonda {
+            if redonda || lado > 40. {
                 let Ok(pincel) = self.alvo.CreateBitmapBrush(&bitmap, None, None) else {
                     return;
                 };
@@ -275,6 +294,23 @@ impl Tela {
                     M32: y,
                     ..Default::default()
                 });
+                pincel.SetOpacity(self.pincel.GetOpacity());
+                if !redonda {
+                    self.alvo.FillRoundedRectangle(
+                        &D2D1_ROUNDED_RECT {
+                            rect: D2D_RECT_F {
+                                left: x,
+                                top: y,
+                                right: x + lado,
+                                bottom: y + lado,
+                            },
+                            radiusX: 12.,
+                            radiusY: 12.,
+                        },
+                        &pincel,
+                    );
+                    return;
+                }
                 let r = lado / 2.;
                 self.alvo.FillEllipse(
                     &D2D1_ELLIPSE {
@@ -294,7 +330,7 @@ impl Tela {
                 self.alvo.DrawBitmap(
                     &bitmap,
                     Some(&area),
-                    1.,
+                    self.pincel.GetOpacity(),
                     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                     None,
                 );
