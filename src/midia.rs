@@ -28,8 +28,8 @@ fn imagem(
     let arquivo = stream.OpenReadAsync()?.get()?;
     let decoder = BitmapDecoder::CreateAsync(&arquivo)?.get()?;
     let transform = BitmapTransform::new()?;
-    transform.SetScaledWidth(48)?;
-    transform.SetScaledHeight(48)?;
+    transform.SetScaledWidth(192)?;
+    transform.SetScaledHeight(192)?;
     let pixels = decoder
         .GetPixelDataTransformedAsync(
             BitmapPixelFormat::Bgra8,
@@ -144,7 +144,7 @@ fn capa_bmp_em_memoria() -> windows::core::Result<()> {
         arquivo.Seek(0)?;
         let origem = RandomAccessStreamReference::CreateFromStream(&arquivo)?;
         let pixels = imagem(origem.cast()?)?;
-        assert_eq!(pixels.len(), 48 * 48 * 4);
+        assert_eq!(pixels.len(), 192 * 192 * 4);
         assert_eq!(&pixels[..3], &[32, 64, 128]);
         Ok(())
     })();
