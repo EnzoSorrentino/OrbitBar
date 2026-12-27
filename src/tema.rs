@@ -42,7 +42,7 @@ const CORES: [Tema; 5] = [
     },
 ];
 thread_local! {
-    static INDICE:Cell<usize>=const{Cell::new(0)};
+
     pub static ATUAL:Cell<Tema>=const{Cell::new(CORES[0])};
 }
 
@@ -70,21 +70,8 @@ fn personalizar(mut tema: Tema, arquivo: &str) -> Tema {
     tema
 }
 pub fn carregar() {
-    let arquivo = std::env::current_exe()
-        .ok()
-        .and_then(|p| std::fs::read_to_string(p.with_file_name("orbitbar.ini")).ok())
-        .unwrap_or_default();
-    let selecionado = arquivo
-        .lines()
-        .filter_map(|s| s.split_once('='))
-        .find(|(k, _)| k.trim() == "tema")
-        .and_then(|(_, s)| {
-            NOMES
-                .iter()
-                .position(|nome| nome.eq_ignore_ascii_case(s.trim()))
-        })
-        .unwrap_or(0);
-    INDICE.set(selecionado);
+    let arquivo = std::fs::read_to_string(crate::config::caminho()).unwrap_or_default();
+    let selecionado = crate::config::atual().tema.min(CORES.len() - 1);
     ATUAL.set(if selecionado == 1 {
         personalizar(CORES[1], &arquivo)
     } else {
@@ -92,12 +79,6 @@ pub fn carregar() {
     });
 }
 
-pub fn escolher(i: usize) {
-    if let Some(&tema) = CORES.get(i) {
-        INDICE.set(i);
-        ATUAL.set(tema);
-    }
-}
 #[test]
 fn converte_rgb_e_ignora_erros() {
     let t = personalizar(CORES[0], "destaque=#FFAA11\nfundo=teste");

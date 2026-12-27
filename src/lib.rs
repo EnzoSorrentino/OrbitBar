@@ -1,5 +1,7 @@
 mod acoes;
 mod animacao;
+mod config;
+mod configuracao;
 mod icones;
 mod interface;
 mod layout;
@@ -39,10 +41,47 @@ unsafe fn posicionar(hwnd: HWND, dpi: u32) {
         InvalidateRect(hwnd, null_mut(), 0);
     }
 }
+
+unsafe fn editar(mut dados: config::Config) -> Option<config::Config> {
+    loop {
+        dados = configuracao::abrir(dados)?;
+        match config::salvar(&dados) {
+            Ok(()) => return Some(dados),
+            Err(e) => {
+                let aviso: Vec<u16> = format!(
+                    "Não foi possível salvar {}.\n{}\nVerifique a permissão de escrita.",
+                    config::caminho().display(),
+                    e
+                )
+                .encode_utf16()
+                .chain([0])
+                .collect();
+                MessageBoxW(
+                    null_mut(),
+                    aviso.as_ptr(),
+                    windows_sys::w!("OrbitBar"),
+                    MB_ICONWARNING,
+                );
+            }
+        }
+    }
+}
+unsafe fn aplicar(hwnd: HWND, dados: config::Config) {
+    painel::cancelar(hwnd);
+    config::aplicar(dados);
+    tema::carregar();
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+    InvalidateRect(hwnd, null_mut(), 0);
+}
 /// Abre a barra até o usuário selecionar Fechar OrbitBar no menu.
 pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let Some(dados) = config::carregar().or_else(|| editar(config::Config::default())) else {
+            return Ok(());
+        };
+        config::aplicar(dados);
+        let largura = largura.max(956);
         MEDIDAS.set((largura, altura));
         let mut area: RECT = zeroed();
         if SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0) == 0 {
@@ -109,6 +148,13 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
 
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPARAM) -> LRESULT {
     match msg {
+        n if n == WM_APP + 12 => {
+            ShowWindow(hwnd, SW_HIDE);
+            if let Some(dados) = editar(config::atual()) {
+                aplicar(hwnd, dados);
+            }
+            ShowWindow(hwnd, SW_SHOW);
+        }
         WM_DPICHANGED => posicionar(hwnd, tecla as u16 as u32),
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => posicionar(hwnd, GetDpiForWindow(hwnd)),
         WM_TIMER if tecla == 4 => painel::atualizar(hwnd),
@@ -120,8 +166,9 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             InvalidateRect(hwnd, null_mut(), 0);
         }
         WM_KEYDOWN if tecla == 0x74 => {
-            tema::carregar();
-            InvalidateRect(hwnd, null_mut(), 0);
+            if let Some(dados) = config::carregar() {
+                aplicar(hwnd, dados);
+            }
         }
         WM_TIMER if tecla == 3 => interface::batida(hwnd),
         WM_CONTEXTMENU => acoes::menu(hwnd),
