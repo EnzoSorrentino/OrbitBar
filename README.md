@@ -1,12 +1,18 @@
-# OrbitBar 0.2.0
+# OrbitBar 0.3.0
 
 Barra flutuante para Windows criada em Rust com Win32 e GDI. Os três blocos ficam acima das janelas, na parte inferior da área útil do monitor principal. A barra de tarefas do Windows permanece disponível.
 
 ## Controles
 
 - Esquerda — Explorador de Arquivos, Bloco de Notas, Calculadora e Configurações.
-- Centro — Faixa anterior, reproduzir ou pausar, próxima faixa, diminuir e aumentar o volume. Os comandos de mídia dependem do aplicativo ativo. O símbolo de reprodução é fixo.
-- Direita — Dia da semana, data e horário local com segundos. Clique no X para fechar ou pressione Esc com a barra em foco.
+- Centro — Faixa anterior, reproduzir ou pausar, próxima faixa, diminuir e aumentar o volume. A barra acompanha a sessão de mídia do Windows e mostra título, artista, capa e estado de reprodução quando o aplicativo fornece esses dados.
+- Direita — Uso de CPU e RAM do sistema, dia da semana, data e horário local com segundos. Clique no X para fechar ou pressione Esc com a barra em foco.
+
+## Aparência
+
+Os painéis usam vidro translúcido com cantos de 12 px. O desfoque depende do suporte do Windows ao material acrílico. Passe o mouse sobre os botões para realçá-los.
+
+Clique no símbolo à esquerda para alternar entre quatro paletas. Para personalizar a primeira, copie o arquivo [orbitbar.ini](orbitbar.ini) para a pasta do executável, edite as cores no formato `#RRGGBB` e pressione F5 com a barra em foco.
 
 ## Executar no Windows
 
@@ -20,7 +26,12 @@ Com Rust e Cargo instalados, abra o terminal na pasta do projeto e execute `carg
 - `src/acoes.rs` identifica o botão sob o cursor e executa a ação.
 - `src/relogio.rs` formata a hora e a data.
 
-Execute `cargo test --release` para verificar o posicionamento, a formatação e as áreas de clique.
+- `src/midia.rs` consulta a sessão ativa em segundo plano e redimensiona a capa.
+- `src/uso.rs` calcula os percentuais de CPU e RAM.
+- `src/icones.rs` carrega os ícones nativos dos atalhos.
+- `src/tema.rs`, `src/animacao.rs` e `src/vidro.rs` controlam cores, transições e acrílico.
+
+Execute `cargo test --release` para verificar posicionamento, relógio, áreas de clique, cores, animação, composição do vidro, cantos, cálculo de CPU e leitura da capa.
 
 ## Licença
 
