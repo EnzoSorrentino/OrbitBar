@@ -335,3 +335,99 @@ fn largura_do_sistema_acompanha_dispositivos() {
     f.dados.bateria = Some((100, false));
     assert_eq!(f.largura(), 166.);
 }
+
+use std::ptr::null_mut;
+use windows_sys::Win32::{
+    Foundation::HWND,
+    Graphics::Gdi::InvalidateRect,
+    UI::{
+        Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
+        Shell::ShellExecuteW,
+        WindowsAndMessaging::*,
+    },
+};
+pub fn arrastando() -> bool {
+    ARRASTE.get().is_some()
+}
+pub fn soltar() {
+    if ARRASTE.take().is_some() {
+        unsafe {
+            ReleaseCapture();
+        }
+    }
+}
+fn fracao(x: f32) -> f32 {
+    ((x - SOM_X) / TRILHO).clamp(0., 1.)
+}
+
+unsafe fn configuracoes(hwnd: HWND, audio: bool) {
+    crate::painel::mudar(hwnd, false);
+    let uri = if audio {
+        windows_sys::w!("ms-settings:sound")
+    } else {
+        windows_sys::w!("ms-settings:")
+    };
+    if ShellExecuteW(
+        hwnd,
+        windows_sys::w!("open"),
+        uri,
+        null_mut(),
+        null_mut(),
+        SW_SHOWNORMAL,
+    ) as isize
+        <= 32
+    {
+        MessageBoxW(
+            hwnd,
+            windows_sys::w!("Não foi possível abrir as configurações do Windows."),
+            windows_sys::w!("OrbitBar"),
+            MB_ICONWARNING,
+        );
+    }
+}
+pub unsafe fn mouse(hwnd: HWND, msg: u32, x: f32, y: f32) {
+    let audio = volume::ler().is_some();
+    let trilho =
+        audio && (SOM_Y - y).abs() <= 16. && (SOM_X - 8. ..=SOM_X + TRILHO + 8.).contains(&x);
+    if msg == WM_LBUTTONDOWN && trilho {
+        SetCapture(hwnd);
+        if GetCapture() == hwnd {
+            ARRASTE.set(Some(fracao(x)));
+        }
+    }
+    if arrastando() {
+        let v = fracao(x);
+        ARRASTE.set(Some(v));
+        volume::definir(v);
+        if msg == WM_LBUTTONUP {
+            soltar();
+        }
+        InvalidateRect(hwnd, null_mut(), 0);
+        return;
+    }
+    let mudo = audio && (SOM_Y - y).abs() <= 16. && (11.0..48.).contains(&x);
+    let si = if audio { 90. } else { 45. };
+    let saida = (si..si + 30.).contains(&y) && ler().saida.is_some();
+    let ajustes = (220.0..255.).contains(&y);
+    let fechar = y >= 255. || (y < 44. && x > 285.);
+    if msg == WM_MOUSEMOVE && (mudo || saida || ajustes || fechar || trilho) {
+        SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+    }
+    if msg == WM_LBUTTONUP {
+        if mudo {
+            volume::mudo();
+        } else if saida || ajustes {
+            configuracoes(hwnd, saida);
+        } else if fechar {
+            crate::painel::mudar(hwnd, false);
+        }
+        InvalidateRect(hwnd, null_mut(), 0);
+    }
+}
+
+#[test]
+fn arraste_do_sistema_respeita_os_limites() {
+    assert_eq!(fracao(-100.), 0.);
+    assert_eq!(fracao(SOM_X + TRILHO * 0.5), 0.5);
+    assert_eq!(fracao(500.), 1.);
+}
