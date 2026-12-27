@@ -371,3 +371,70 @@ fn composicao_em_tres_escalas() {
         DeleteDC(dc);
     }
 }
+#[test]
+fn paineis_sem_midia_em_tres_escalas() {
+    unsafe {
+        let mut cfg = crate::config::Config::default();
+        cfg.uso = 1;
+        cfg.ativos.retain(|m| m != "Mídia");
+        crate::config::aplicar(cfg);
+        crate::uso::atualizar();
+        let dc = CreateCompatibleDC(std::ptr::null_mut());
+        assert!(!dc.is_null());
+        let mut agora = std::mem::zeroed();
+        GetLocalTime(&mut agora);
+        for altura in [36, 45, 54] {
+            let w = altura * 40;
+            let h = altura * 8;
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = w;
+            info.bmiHeader.biHeight = -h;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            let mut bits = std::ptr::null_mut();
+            let bitmap = CreateDIBSection(
+                dc,
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            );
+            assert!(!bitmap.is_null());
+            let ant = SelectObject(dc, bitmap);
+            for modulo in [Modulo::Volume, Modulo::Relogio, Modulo::Uso] {
+                crate::painel::MODULO.set(modulo);
+                let l = Layout::expandido(w, altura, false, true, 1.);
+                let c = l.itens.iter().find(|c| c.modulo == modulo).unwrap();
+                assert_eq!(c.largura, layout::PAINEL);
+                render::desenhar(dc, w, h, l.escala, |t| {
+                    conteudo(
+                        t,
+                        &l,
+                        &Faixa::default(),
+                        crate::indicador::valor(),
+                        true,
+                        agora,
+                    )
+                })
+                .unwrap();
+                GdiFlush();
+                let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (w * h) as usize);
+                let pixel = |x: f32, y: f32| {
+                    pixels[((y * l.escala) as i32 * w + ((c.x + x) * l.escala) as i32) as usize]
+                };
+                assert_eq!(pixel(-3., 80.) >> 24, 0);
+                assert!(pixel(170., 80.) >> 24 >= 240);
+                assert!(pixels[..(w * altura * 2) as usize]
+                    .iter()
+                    .any(|p| p & 0xffffff == 0xfafafa));
+            }
+            SelectObject(dc, ant);
+            DeleteObject(bitmap);
+        }
+        DeleteDC(dc);
+        crate::painel::MODULO.set(Modulo::Midia);
+        crate::config::aplicar(Default::default());
+    }
+}
