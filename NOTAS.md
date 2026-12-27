@@ -19,3 +19,10 @@
 - Temporário até os painéis: clique na mídia alterna reprodução, menu oferece faixas, −/alto-falante/+ controlam o sistema, clique no uso alterna CPU/RAM. Botão direito abre Configurar (paletas e indicador) ou Fechar OrbitBar. F5 recarrega o INI. A janela completa e a persistência das escolhas do menu entram na etapa 3.
 - Testes: cargo fmt --check, cargo build, cargo test (9 aprovados), cargo build --release. O teste de composição verificou no Direct2D transparência, suavização e lacunas com e sem mídia, a 100%, 125% e 150%, sem mudar a escala do monitor.
 - Verificação visual na máquina: capa e faixa reais, clique CPU/RAM, menu e saída. Corrigidos o símbolo de CPU ausente e a largura do texto musical. Falta aprovação do usuário. Sem etapa 2 iniciada.
+
+## Etapa 2 · painel de música
+- Clique na faixa para expandir a cápsula na mesma janela. Transição reversível de 250 ms, conteúdo com fade, base fixa. A faixa inferior fica livre para repetir o clique sem alterar o volume. Também recolhe com Esc, ao clicar em outra cápsula ou ao perder a ativação.
+- A sessão WinRT fornece metadados, capa de 192 px e controles compatíveis. O trilho de tempo depende de posição e duração válidas. A busca só fica ativa quando permitida, com prévia no arraste e envio ao soltar. Sem sessão com título, a cápsula some.
+- O controle de volume usa a saída multimídia padrão do Windows via Core Audio. Menos e mais ajustam dois pontos percentuais. O controle afeta todo o sistema. Não há associação presumida entre sessão de mídia e processo de áudio.
+- Validação em Windows: cargo fmt --check, cargo build, cargo test (16 aprovados) e cargo build --release. Testados com sessão ativa o desenho, avanço do tempo, Esc, segundo clique e clique externo no relógio. A busca, a troca de faixa e o volume não foram acionados no player real para não interferir na reprodução.
+- Para revisar, inicie uma faixa, clique no título e teste o recolhimento. Verifique em um player compatível os controles de reprodução, busca e volume. Aguardar aprovação visual antes da etapa 3.
