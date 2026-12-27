@@ -1,3 +1,4 @@
+mod interface;
 mod relogio;
 
 use std::{io, mem::zeroed, ptr::null_mut};
@@ -5,7 +6,7 @@ use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
     System::LibraryLoader::GetModuleHandleW,
-    System::SystemInformation::GetLocalTime,
+
     UI::WindowsAndMessaging::*,
 };
 
@@ -38,17 +39,15 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         if RegisterClassW(&classe) == 0 {
             return Err(io::Error::last_os_error());
         }
-        let janela = CreateWindowExW(0, nome, nome, WS_POPUP, x, y, w, h,
+        let janela = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST, nome, nome, WS_POPUP, x, y, w, h,
             null_mut(), null_mut(), instancia, null_mut());
         if janela.is_null() {
             let erro = io::Error::last_os_error();
             UnregisterClassW(nome, instancia);
             return Err(erro);
         }
-        let regiao = CreateRoundRectRgn(0, 0, w + 1, h + 1, h, h);
-        if !regiao.is_null() && SetWindowRgn(janela, regiao, 0) == 0 {
-            DeleteObject(regiao);
-        }
+        interface::recortar(janela,w,h);
+        SetLayeredWindowAttributes(janela,0,238,LWA_ALPHA);
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
@@ -74,26 +73,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_TIMER if tecla == 1 => {
             InvalidateRect(hwnd, null_mut(), 0);
         }
-        WM_PAINT => {
-            let mut pintura: PAINTSTRUCT = zeroed();
-            let dc = BeginPaint(hwnd, &mut pintura);
-            let mut area = zeroed();
-            GetClientRect(hwnd, &mut area);
-            let fundo = CreateSolidBrush(0x302019);
-            FillRect(dc, &area, fundo);
-            DeleteObject(fundo);
-            SetBkMode(dc, TRANSPARENT as i32);
-            SetTextColor(dc, 0xE3FACA);
-            let mut agora: SYSTEMTIME = zeroed();
-            GetLocalTime(&mut agora);
-            let hora = relogio::formatar(agora.wHour, agora.wMinute, agora.wSecond);
-            let data = relogio::data(agora.wDayOfWeek, agora.wDay, agora.wMonth);
-            let mut texto: Vec<u16> = format!("OrbitBar    •    {data}    |    {hora}")
-                .encode_utf16().collect();
-            DrawTextW(dc, texto.as_mut_ptr(), texto.len() as i32, &mut area,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            EndPaint(hwnd, &pintura);
-        }
+        WM_PAINT => interface::pintar(hwnd),
         WM_LBUTTONUP => { DestroyWindow(hwnd); }
         WM_KEYDOWN if tecla == 27 => { DestroyWindow(hwnd); }
         WM_DESTROY => {
