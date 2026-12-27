@@ -2,8 +2,8 @@ use windows_sys::Win32::{Foundation::*,Graphics::Gdi::InvalidateRect,UI::{Input:
 use std::{ptr::null_mut,process::Command};
 
 pub const BOTOES:&[(i32,&str)]=&[
- (165,"\u{e8b7}"),(210,"\u{e70f}"),(255,"\u{e8ef}"),(300,"\u{e8a5}"),
- (390,"\u{e892}"),(447,"\u{e100}"),(504,"\u{e893}"),(557,"\u{e74f}"),(611,"\u{e995}"),
+ (165,"\u{e838}"),(210,"\u{e70f}"),(255,"\u{e8ef}"),(300,"\u{e790}"),
+ (390,"\u{e892}"),(447,"\u{e768}"),(504,"\u{e893}"),(557,"\u{e738}"),(611,"\u{e710}"),
  (970,"\u{e711}")];
 
 fn alvo(x:i32)->i32{

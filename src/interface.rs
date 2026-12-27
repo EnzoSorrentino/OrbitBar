@@ -62,6 +62,7 @@ pub unsafe fn pintar(hwnd:HWND) {
     t.caixa(9,51,8,MENTA);
     t.texto(30,"◎",26,0x241D10,false);
     t.texto(99,"OrbitBar",17,BRANCO,false);
+    t.texto(533,"\u{e995}",12,CINZA,true);
     t.caixa(425,469,7,MENTA);
     let mut agora=std::mem::zeroed();
     GetLocalTime(&mut agora);
