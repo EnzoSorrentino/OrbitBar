@@ -82,6 +82,16 @@ unsafe fn aplicar(hwnd: HWND, dados: config::Config) {
 /// Abre a barra até o usuário selecionar Fechar OrbitBar no menu.
 pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
     unsafe {
+        use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_SINGLETHREADED};
+        struct Apartamento;
+        impl Drop for Apartamento {
+            fn drop(&mut self) {
+                unsafe { RoUninitialize() }
+            }
+        }
+        let _winrt = RoInitialize(RO_INIT_SINGLETHREADED)
+            .ok()
+            .map(|_| Apartamento);
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let Some(dados) = config::carregar().or_else(|| editar(config::Config::default())) else {
             return Ok(());
