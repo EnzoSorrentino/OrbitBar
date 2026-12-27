@@ -62,7 +62,7 @@ pub unsafe fn pintar(hwnd:HWND) {
     t.caixa(9,51,8,MENTA);
     t.texto(30,"◎",26,0x241D10,false);
     t.texto(99,"OrbitBar",17,BRANCO,false);
-    t.texto(504,"Mídia",16,CINZA,false);
+    t.caixa(425,469,7,MENTA);
     let mut agora=std::mem::zeroed();
     GetLocalTime(&mut agora);
     let hora=relogio::formatar(agora.wHour,agora.wMinute,agora.wSecond);
@@ -75,7 +75,7 @@ pub unsafe fn pintar(hwnd:HWND) {
     for &(x,icone) in crate::acoes::BOTOES {
         let ativo=hover==x;
         if ativo{t.caixa(x-19,x+19,9,if x==970{0x544ACC}else{0x584637});}
-        t.texto(x,icone,if x==970{13}else{19},if ativo{MENTA}else{BRANCO},true);
+        t.texto(x,icone,if x==970{13}else{19},if x==447 && !ativo{0x211C16}else if ativo{MENTA}else{BRANCO},true);
     }
     BitBlt(destino,0,0,w,h,dc,0,0,SRCCOPY);
     SelectObject(dc,anterior);

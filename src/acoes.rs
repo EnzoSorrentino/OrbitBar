@@ -3,6 +3,7 @@ use std::{ptr::null_mut,process::Command};
 
 pub const BOTOES:&[(i32,&str)]=&[
  (165,"\u{e8b7}"),(210,"\u{e70f}"),(255,"\u{e8ef}"),(300,"\u{e8a5}"),
+ (390,"\u{e892}"),(447,"\u{e100}"),(504,"\u{e893}"),(557,"\u{e74f}"),(611,"\u{e995}"),
  (970,"\u{e711}")];
 
 fn alvo(x:i32)->i32{
@@ -14,6 +15,16 @@ pub unsafe fn mouse(hwnd:HWND,msg:u32,dados:LPARAM){
     let x=(dados as i16 as i32)*1000/area.right.max(1);
     let id=if msg==0x02a3 {0}else{alvo(x)};
     if msg==WM_LBUTTONUP{
+        // Encaminha o comando à sessão de mídia ativa do Windows.
+        let comando=match id{
+            390=>APPCOMMAND_MEDIA_PREVIOUSTRACK,447=>APPCOMMAND_MEDIA_PLAY_PAUSE,
+            504=>APPCOMMAND_MEDIA_NEXTTRACK,557=>APPCOMMAND_VOLUME_DOWN,
+            611=>APPCOMMAND_VOLUME_UP,_=>0,
+        };
+        if comando!=0{
+            DefWindowProcW(hwnd,WM_APPCOMMAND,hwnd as usize,(comando as isize)<<16);
+            return;
+        }
         let app=match id{
             165=>"explorer.exe",210=>"notepad.exe",255=>"calc.exe",300=>"mspaint.exe",
             970=>{DestroyWindow(hwnd);return;},
@@ -39,5 +50,7 @@ pub unsafe fn mouse(hwnd:HWND,msg:u32,dados:LPARAM){
 fn cliques(){
     assert_eq!(alvo(165),165);
     assert_eq!(alvo(345),0);
+    assert_eq!(alvo(447),447);
     assert_eq!(alvo(970),970);
 }
+use windows_sys::Win32::System::SystemServices::*;
