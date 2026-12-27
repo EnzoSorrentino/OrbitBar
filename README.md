@@ -20,3 +20,11 @@ A mensagem de status ainda é fixa. A prévia preserva a barra de tarefas do Win
 Validar a largura antes de abrir a janela e tratar falhas de abertura sem interromper o programa.
 
 Execute `cargo test` para verificar a centralização e o limite de largura.
+
+## Licença
+
+A OrbitBar está disponível gratuitamente para fins não comerciais sob a [PolyForm Noncommercial 1.0.0](LICENSE). Você pode estudar, modificar e compartilhar o código conforme os termos da licença. Ao redistribuir, inclua a licença ou o link indicado nela e mantenha os avisos obrigatórios.
+
+Para usos comerciais fora das permissões da licença, solicite autorização prévia aos titulares dos direitos.
+
+Required Notice: Copyright (c) 2026 OrbitBar contributors
