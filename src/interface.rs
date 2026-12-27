@@ -317,8 +317,10 @@ fn composicao_em_tres_escalas() {
     unsafe {
         let dc = CreateCompatibleDC(std::ptr::null_mut());
         assert!(!dc.is_null());
-        for h in [36, 45, 54] {
-            let w = h * 20;
+        for (h, w) in [36, 45, 54]
+            .into_iter()
+            .flat_map(|h| [(h, h * 20), (h, h * 40)])
+        {
             let mut info: BITMAPINFO = std::mem::zeroed();
             info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
             info.bmiHeader.biWidth = w;
@@ -354,10 +356,11 @@ fn composicao_em_tres_escalas() {
                 GdiFlush();
                 let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (w * h) as usize);
                 let alfa = |x: f32, y: i32| pixels[(y * w + (x * l.escala) as i32) as usize] >> 24;
+                let centro = (18. * l.escala) as i32;
                 for c in &l.itens {
                     assert_eq!(alfa(c.x, 0), 0);
-                    assert!(alfa(c.x + 4., h / 2) >= 240);
-                    assert_eq!(alfa(c.x + c.largura + 2., h / 2), 0);
+                    assert!(alfa(c.x + 4., centro) >= 240);
+                    assert_eq!(alfa(c.x + c.largura + 2., centro), 0);
                 }
                 assert!(pixels.iter().any(|p| (1..230).contains(&(p >> 24))));
                 assert!(pixels.iter().any(|p| (p & 0xffffff) == 0xffffff));
