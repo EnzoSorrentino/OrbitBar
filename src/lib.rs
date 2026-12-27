@@ -2,6 +2,7 @@ mod acoes;
 mod animacao;
 mod config;
 mod configuracao;
+mod desktop;
 mod icones;
 mod interface;
 mod layout;
@@ -102,7 +103,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         }
 
         let janela = CreateWindowExW(
-            WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST,
+            WS_EX_TOOLWINDOW | WS_EX_LAYERED,
             nome,
             nome,
             WS_POPUP,
@@ -123,7 +124,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         tema::carregar();
 
         uso::atualizar();
-        ShowWindow(janela, SW_SHOW);
+        desktop::observar(janela);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
             UnregisterClassW(nome, instancia);
@@ -149,11 +150,22 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPARAM) -> LRESULT {
     match msg {
         n if n == WM_APP + 12 => {
+            desktop::parar();
             ShowWindow(hwnd, SW_HIDE);
             if let Some(dados) = editar(config::atual()) {
                 aplicar(hwnd, dados);
             }
-            ShowWindow(hwnd, SW_SHOW);
+            desktop::observar(hwnd);
+        }
+        desktop::MUDOU => desktop::atualizar(hwnd),
+        WM_WINDOWPOSCHANGING => {
+            // Um clique na barra não deve elevá-la acima de aplicativos
+            // que ainda ocupam parte da área de trabalho.
+            let pos = &mut *(dados as *mut WINDOWPOS);
+            if pos.flags & SWP_NOZORDER == 0 {
+                pos.hwndInsertAfter = HWND_BOTTOM;
+            }
+            return DefWindowProcW(hwnd, msg, tecla, dados);
         }
         WM_DPICHANGED => posicionar(hwnd, tecla as u16 as u32),
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => posicionar(hwnd, GetDpiForWindow(hwnd)),
@@ -162,15 +174,19 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_ACTIVATE if tecla & 0xffff == 0 => painel::mudar(hwnd, false),
         WM_TIMER if tecla == 2 => animacao::atualizar(hwnd),
         WM_TIMER if tecla == 1 => {
+            // Recupera a visibilidade após Win+D ou falha no gancho do Windows.
+            desktop::atualizar(hwnd);
             uso::atualizar();
-            InvalidateRect(hwnd, null_mut(), 0);
+            if IsWindowVisible(hwnd) != 0 {
+                InvalidateRect(hwnd, null_mut(), 0);
+            }
         }
         WM_KEYDOWN if tecla == 0x74 => {
             if let Some(dados) = config::carregar() {
                 aplicar(hwnd, dados);
             }
         }
-        WM_TIMER if tecla == 3 => interface::batida(hwnd),
+        WM_TIMER if tecla == 3 && IsWindowVisible(hwnd) != 0 => interface::batida(hwnd),
         WM_CONTEXTMENU => acoes::menu(hwnd),
         WM_PAINT => interface::pintar(hwnd),
         WM_CAPTURECHANGED => painel::soltar(),
@@ -178,6 +194,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
 
         WM_DESTROY => {
+            desktop::parar();
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
             KillTimer(hwnd, 3);
