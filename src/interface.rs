@@ -70,7 +70,13 @@ pub unsafe fn pintar(hwnd:HWND) {
     t.texto(703,"\u{e787}",18,MENTA,true);
     t.texto(773,&data,14,CINZA,false);
     t.texto(886,&hora,21,BRANCO,false);
-    t.texto(970,"\u{e711}",13,CINZA,true);
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW,GWLP_USERDATA};
+    let hover=GetWindowLongPtrW(hwnd,GWLP_USERDATA) as i32;
+    for &(x,icone) in crate::acoes::BOTOES {
+        let ativo=hover==x;
+        if ativo{t.caixa(x-19,x+19,9,if x==970{0x544ACC}else{0x584637});}
+        t.texto(x,icone,if x==970{13}else{19},if ativo{MENTA}else{BRANCO},true);
+    }
     BitBlt(destino,0,0,w,h,dc,0,0,SRCCOPY);
     SelectObject(dc,anterior);
     DeleteObject(bitmap);

@@ -1,3 +1,4 @@
+mod acoes;
 mod interface;
 mod relogio;
 
@@ -74,7 +75,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             InvalidateRect(hwnd, null_mut(), 0);
         }
         WM_PAINT => interface::pintar(hwnd),
-        WM_LBUTTONUP => { DestroyWindow(hwnd); }
+        WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd,msg,dados),
         WM_KEYDOWN if tecla == 27 => { DestroyWindow(hwnd); }
         WM_DESTROY => {
             KillTimer(hwnd, 1);
