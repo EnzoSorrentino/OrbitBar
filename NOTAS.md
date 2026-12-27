@@ -32,3 +32,9 @@ Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
 - Janela Win32 com Direct2D e DirectWrite antes da primeira barra e pelo menu Configurar. Salvar grava orbitbar.ini ao lado do executável e aplica as escolhas. Cancelar descarta o rascunho.
 - Seis módulos reordenáveis, cinco temas, até oito executáveis fixados e seleção de CPU, RAM ou Codex. Se nada puder aparecer, a engrenagem permite reabrir as preferências. Notificações e limites do Codex dependem de fontes confiáveis na etapa 5.
 - cargo fmt --check, cargo build, cargo test (20 aprovados) e cargo build --release. Confirmada abertura da janela na primeira execução. Pendente validar visualmente as escolhas, salvar, reabrir pelo menu e reiniciar antes da etapa 4.
+
+## Etapa 4 · Aplicativos e área de trabalho
+- Etapa 3 aprovada visualmente. A barra perde o modo sempre visível, acompanha a janela em primeiro plano e permanece abaixo dos aplicativos. Win+D ou foco no desktop permite acessá-la.
+- Iniciar, Pesquisa e Visão de Tarefas acionam os atalhos do Windows. O separador ou espaço livre abre o painel. Fixados e Abertos têm páginas de quatro linhas. O botão direito em uma linha permite fixar ou desafixar e grava o INI.
+- A identificação depende do caminho do processo. Janelas sem executável identificável podem ser ativadas, mas não fixadas. O Windows pode negar foco. O limite permanece em oito atalhos.
+- cargo fmt --check, cargo build, cargo test (26 aprovados), cargo build --release. Processo iniciado com as preferências existentes. Pendente conferência visual com Win+D, alternância de foco, atalhos, restauração e menu de fixação. Aguardar aprovação antes da etapa 5.
