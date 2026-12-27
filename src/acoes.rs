@@ -8,7 +8,7 @@ use windows_sys::Win32::{
 use crate::layout::{Acao, ATUAL};
 use crate::{
     midia::{self, Comando},
-    painel, volume,
+    painel,
 };
 pub const NUM_BOTOES: usize = 37;
 
@@ -20,9 +20,9 @@ fn indice(acao: Acao) -> Option<usize> {
         Acao::App(i) if i < 32 => Some(i),
         Acao::App(_) => None,
         Acao::Tocar => Some(32),
-        Acao::Menos => Some(33),
-        Acao::Mudo => Some(34),
-        Acao::Mais => Some(35),
+        Acao::Sistema => Some(33),
+        Acao::Notificacoes => Some(34),
+        Acao::Relogio => Some(35),
         Acao::Uso => Some(36),
     }
 }
@@ -30,7 +30,7 @@ fn indice(acao: Acao) -> Option<usize> {
 fn hover_sem_colisao() {
     assert_eq!(indice(Acao::App(31)), Some(31));
     assert_eq!(indice(Acao::App(32)), None);
-    assert_eq!(indice(Acao::Menos), Some(33));
+    assert_eq!(indice(Acao::Sistema), Some(33));
 }
 unsafe fn executar(hwnd: HWND, acao: Acao) {
     match acao {
@@ -45,16 +45,10 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
             }
         }
         Acao::Tocar => painel::expandir(hwnd, crate::layout::Modulo::Midia),
-        Acao::Menos => volume::ajustar(-0.02),
-        Acao::Mudo => volume::mudo(),
-        Acao::Mais => volume::ajustar(0.02),
-        Acao::Uso => {
-            let mut cfg = crate::config::atual();
-            cfg.uso = if cfg.uso == 0 { 1 } else { 0 };
-            crate::config::aplicar(cfg);
-            InvalidateRect(hwnd, null_mut(), 0);
-            return;
-        }
+        Acao::Sistema => painel::expandir(hwnd, crate::layout::Modulo::Volume),
+        Acao::Relogio => painel::expandir(hwnd, crate::layout::Modulo::Relogio),
+        Acao::Notificacoes => painel::expandir(hwnd, crate::layout::Modulo::Notificacoes),
+        Acao::Uso => painel::expandir(hwnd, crate::layout::Modulo::Uso),
     };
 }
 pub unsafe fn menu(hwnd: HWND) {
@@ -63,6 +57,14 @@ pub unsafe fn menu(hwnd: HWND) {
     }
     let menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 4, windows_sys::w!("Configurar"));
+    if crate::notificacoes::disponivel() && crate::notificacoes::total().is_none() {
+        AppendMenuW(
+            menu,
+            MF_STRING,
+            5,
+            windows_sys::w!("Permitir notificações…"),
+        );
+    }
     let f = midia::PLAYER.with(|p| p.ler());
     if f.anterior {
         AppendMenuW(menu, MF_STRING, 2, windows_sys::w!("Faixa anterior"));
@@ -92,6 +94,7 @@ pub unsafe fn menu(hwnd: HWND) {
         }
         2 => midia::enviar(Comando::Anterior),
         3 => midia::enviar(Comando::Proxima),
+        5 => crate::notificacoes::solicitar(),
         4 => {
             PostMessageW(hwnd, WM_APP + 12, 0, 0);
         }
