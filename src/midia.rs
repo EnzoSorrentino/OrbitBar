@@ -109,3 +109,47 @@ impl Drop for Player {
     }
 }
 thread_local! {pub static PLAYER:Player=Player::iniciar();}
+
+#[test]
+fn capa_bmp_em_memoria() -> windows::core::Result<()> {
+    use windows::core::Interface;
+    use windows::Storage::Streams::*;
+    unsafe {
+        RoInitialize(RO_INIT_MULTITHREADED)?;
+    }
+    let resultado = (|| {
+        let arquivo = InMemoryRandomAccessStream::new()?;
+        let escritor = DataWriter::CreateDataWriter(&arquivo.GetOutputStreamAt(0)?)?;
+        // BMP 1x1, 24 bits, um pixel azul, verde e vermelho em ordem BGR.
+        let mut bmp = [0u8; 58];
+        bmp[..2].copy_from_slice(b"BM");
+        for (i, v) in [
+            (2, 58),
+            (10, 54),
+            (14, 40),
+            (18, 1),
+            (22, 1),
+            (26, 1),
+            (28, 24),
+            (34, 4),
+            (54, 32),
+            (55, 64),
+            (56, 128),
+        ] {
+            bmp[i] = v;
+        }
+        escritor.WriteBytes(&bmp)?;
+        escritor.StoreAsync()?.get()?;
+        escritor.DetachStream()?;
+        arquivo.Seek(0)?;
+        let origem = RandomAccessStreamReference::CreateFromStream(&arquivo)?;
+        let pixels = imagem(origem.cast()?)?;
+        assert_eq!(pixels.len(), 48 * 48 * 4);
+        assert_eq!(&pixels[..3], &[32, 64, 128]);
+        Ok(())
+    })();
+    unsafe {
+        RoUninitialize();
+    }
+    resultado
+}
