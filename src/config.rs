@@ -51,6 +51,15 @@ pub fn aplicar(c: Config) {
 }
 
 pub fn caminho() -> PathBuf {
+    // Em MSIX a pasta de instalação é somente leitura.
+    if windows::ApplicationModel::Package::Current().is_ok() {
+        if let Ok(pasta) = windows::Storage::ApplicationData::Current()
+            .and_then(|a| a.LocalFolder())
+            .and_then(|f| f.Path())
+        {
+            return PathBuf::from(pasta.to_string_lossy()).join("orbitbar.ini");
+        }
+    }
     std::env::current_exe()
         .map(|p| p.with_file_name("orbitbar.ini"))
         .unwrap_or_else(|_| "orbitbar.ini".into())
