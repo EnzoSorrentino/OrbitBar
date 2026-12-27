@@ -26,3 +26,4 @@
 - O controle de volume usa a saída multimídia padrão do Windows via Core Audio. Menos e mais ajustam dois pontos percentuais. O controle afeta todo o sistema. Não há associação presumida entre sessão de mídia e processo de áudio.
 - Validação em Windows: cargo fmt --check, cargo build, cargo test (16 aprovados) e cargo build --release. Testados com sessão ativa o desenho, avanço do tempo, Esc, segundo clique e clique externo no relógio. A busca, a troca de faixa e o volume não foram acionados no player real para não interferir na reprodução.
 - Para revisar, inicie uma faixa, clique no título e teste o recolhimento. Verifique em um player compatível os controles de reprodução, busca e volume. Aguardar aprovação visual antes da etapa 3.
+Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
