@@ -270,3 +270,151 @@ pub fn atualizar() {
     }
     CICLO.set((CICLO.get() + 1) % 4);
 }
+
+use crate::render::Tela;
+const BRANCO: u32 = 0xfffafafa;
+const CINZA: u32 = 0xffb0b0b7;
+const LINHAS: usize = 4;
+
+pub fn disponivel() -> bool {
+    unsafe {
+        if RoInitialize(RO_INIT_SINGLETHREADED).is_err() {
+            return false;
+        }
+        let suportado =
+            windows::ApplicationModel::Package::Current().is_ok() && Fonte::Current().is_ok();
+        RoUninitialize();
+        suportado
+    }
+}
+fn icone(t: &Tela, x: f32, y: f32, lado: f32, a: &Aviso) {
+    if let Some(img) = &a.imagem {
+        t.imagem(x, y, lado, img, 32, true);
+    } else if let Some(letra) = a.app.chars().next() {
+        t.caixa(x, y, lado, lado, lado / 2., 0xff333338);
+        t.texto(
+            x + lado * 0.25,
+            y,
+            lado * 0.72,
+            lado,
+            &letra.to_uppercase().to_string(),
+            lado * 0.56,
+            true,
+            BRANCO,
+        );
+    } else {
+        t.simbolo(x, y, lado, lado, "\u{ea8f}", 14., CINZA);
+    }
+}
+
+pub fn compacto(t: &Tela, x: f32, branco: u32) {
+    let Some(itens) = lista() else {
+        return;
+    };
+    let mut anterior = None;
+    let mut n = 0;
+    for a in itens.iter() {
+        if anterior == Some(&a.app) {
+            continue;
+        }
+        icone(t, x + 9. + 13. * n as f32, 8., 20., a);
+        anterior = Some(&a.app);
+        n += 1;
+        if n == 3 {
+            break;
+        }
+    }
+    t.texto(
+        x + 58.,
+        0.,
+        28.,
+        36.,
+        &itens.len().to_string(),
+        12.,
+        true,
+        branco,
+    );
+}
+fn paginas(n: usize) -> (usize, usize) {
+    let total = n.div_ceil(LINHAS).max(1);
+    (PAGINA.get().min(total - 1), total)
+}
+pub fn desenhar(t: &Tela, acento: u32) {
+    let Some(itens) = lista() else {
+        return;
+    };
+    let (p, total) = paginas(itens.len());
+    t.texto(20., 12., 203., 30., "Notificações", 18., true, BRANCO);
+    if !itens.is_empty() {
+        t.texto(229., 12., 60., 30., "Limpar", 13., true, acento);
+    }
+    t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
+    for (i, a) in itens.iter().skip(p * LINHAS).take(LINHAS).enumerate() {
+        let y = 49. + i as f32 * 44.;
+        icone(t, 20., y + 7., 28., a);
+        t.texto(59., y, 207., 19., &a.app, 12., true, acento);
+        t.texto(282., y, 48., 19., &a.hora, 11., false, CINZA);
+        t.texto(59., y + 17., 264., 22., &a.titulo, 13., false, BRANCO);
+    }
+    if total > 1 {
+        if p > 0 {
+            t.simbolo(93., 224., 32., 32., "\u{e76b}", 13., BRANCO);
+        }
+        if p + 1 < total {
+            t.simbolo(219., 224., 32., 32., "\u{e76c}", 13., BRANCO);
+        }
+        let rotulo = format!("{} / {}", p + 1, total);
+        t.texto(
+            172. - t.largura(&rotulo, 12.) / 2.,
+            224.,
+            90.,
+            32.,
+            &rotulo,
+            12.,
+            false,
+            CINZA,
+        );
+    }
+    t.caixa(151., 261., 42., 4., 2., 0xff727278);
+}
+
+pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32) {
+    let Some(itens) = lista() else {
+        crate::painel::mudar(hwnd, false);
+        return;
+    };
+    let (p, total) = paginas(itens.len());
+    if (221.0..292.).contains(&x) && (8.0..46.).contains(&y) && !itens.is_empty() {
+        if MessageBoxW(
+            hwnd,
+            windows_sys::w!(
+                "Remover da Central de Notificações do Windows todas as notificações listadas?"
+            ),
+            windows_sys::w!("OrbitBar"),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+        ) == IDYES
+        {
+            CANAL.with(|c| {
+                let _ = c.tx.try_send(Pedido::Limpar(itens));
+            });
+            PAGINA.set(0);
+        }
+    } else if (224.0..256.).contains(&y) && (93.0..125.).contains(&x) && p > 0 {
+        PAGINA.set(p - 1);
+    } else if (224.0..256.).contains(&y) && (219.0..251.).contains(&x) && p + 1 < total {
+        PAGINA.set(p + 1);
+    } else if y >= 256. || (x >= 292. && y < 48.) {
+        PAGINA.set(0);
+        crate::painel::mudar(hwnd, false);
+    }
+    windows_sys::Win32::Graphics::Gdi::InvalidateRect(hwnd, std::ptr::null(), 0);
+}
+
+#[test]
+fn pagina_regride_ao_dispensar_avisos() {
+    PAGINA.set(2);
+    assert_eq!(paginas(10), (2, 3));
+    assert_eq!(paginas(8), (1, 2));
+    assert_eq!(paginas(0), (0, 1));
+    PAGINA.set(0);
+}
