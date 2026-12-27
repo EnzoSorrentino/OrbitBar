@@ -9,7 +9,7 @@ pub const BOTOES: &[(i32, &str)] = &[
     (165, "\u{e838}"),
     (210, "\u{e70f}"),
     (255, "\u{e8ef}"),
-    (300, "\u{e790}"),
+    (300, "\u{e713}"),
     (390, "\u{e892}"),
     (447, "\u{e768}"),
     (504, "\u{e893}"),
@@ -47,14 +47,18 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
             165 => "explorer.exe",
             210 => "notepad.exe",
             255 => "calc.exe",
-            300 => "mspaint.exe",
+            300 => "explorer.exe",
             970 => {
                 DestroyWindow(hwnd);
                 return;
             }
             _ => return,
         };
-        if Command::new(app).spawn().is_err() {
+        let mut comando = Command::new(app);
+        if id == 300 {
+            comando.arg("ms-settings:");
+        }
+        if comando.spawn().is_err() {
             MessageBoxW(
                 hwnd,
                 windows_sys::w!("Aplicativo indisponível"),
