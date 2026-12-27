@@ -3,7 +3,7 @@ use crate::{
     layout::{self, Layout, Modulo},
     midia::Faixa,
     render::{self, Tela},
-    tema, uso,
+    tema,
 };
 use std::cell::Cell;
 use windows_sys::Win32::{
@@ -32,11 +32,7 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
 
         let expandindo = c.modulo == crate::painel::MODULO.get();
         let n = crate::config::atual().apps.len();
-        let compacta = if c.modulo == Modulo::Apps {
-            layout::largura_apps(n)
-        } else {
-            240.
-        };
+        let compacta = c.compacta;
         let altura = if expandindo { l.base + 36. } else { 36. };
         let y = if expandindo { 0. } else { l.base };
         t.caixa(
@@ -53,12 +49,14 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                 x + (c.largura - layout::PAINEL) * 0.5,
                 (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
                 fade,
-                || {
-                    if c.modulo == Modulo::Apps {
-                        crate::apps::desenhar(t, destaque)
-                    } else {
-                        crate::painel::desenhar(t, faixa, destaque)
-                    }
+                || match c.modulo {
+                    Modulo::Apps => crate::apps::desenhar(t, destaque),
+                    Modulo::Relogio => crate::relogio::desenhar(t, destaque),
+                    Modulo::Uso => crate::indicador::desenhar(t, destaque),
+                    Modulo::Volume => crate::sistema::desenhar(t, destaque),
+                    Modulo::Notificacoes => crate::notificacoes::desenhar(t, destaque),
+                    Modulo::Midia => crate::painel::desenhar(t, faixa, destaque),
+                    Modulo::Configurar => {}
                 },
             );
         }
@@ -141,23 +139,13 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                             t.caixa(x + 211. + k as f32 * 3.6, 18. - h / 2., 2., h, 1., destaque);
                         }
                     }
-                    Modulo::Volume => {
-                        for (i, icone) in ["\u{e738}", "\u{e995}", "\u{e710}"].iter().enumerate() {
-                            t.simbolo(
-                                x + 5. + 28. * i as f32,
-                                0.,
-                                28.,
-                                36.,
-                                icone,
-                                if i == 1 { 15. } else { 11. }
-                                    + animacao::nivel(33 + i) as f32 / 50.,
-                                branco,
-                            );
-                        }
-                    }
+                    Modulo::Volume => crate::sistema::compacto(t, x, branco),
+                    Modulo::Notificacoes => crate::notificacoes::compacto(t, x, branco),
                     Modulo::Uso => {
                         if let Some(v) = valor {
-                            if ram {
+                            if crate::config::atual().uso == 2 {
+                                t.texto(x + 9., 0., 26., 36., "</>", 12., true, branco);
+                            } else if ram {
                                 // Módulo de memória com três chips e contatos.
                                 t.caixa(x + 10., 13., 17., 9., 1.5, branco);
                                 for k in 0..3 {
@@ -190,6 +178,24 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                         );
                         t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
                         t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
+                        if let Some(n) = crate::notificacoes::total().filter(|n| *n > 0) {
+                            let texto = if n > 99 {
+                                "99+".to_owned()
+                            } else {
+                                n.to_string()
+                            };
+                            t.caixa(x + 111., 8., 20., 20., 10., 0xff1674cb);
+                            t.texto(
+                                x + 120.5 - t.largura(&texto, 9.) / 2.,
+                                8.,
+                                22.,
+                                20.,
+                                &texto,
+                                9.,
+                                true,
+                                branco,
+                            );
+                        }
                     }
                 }
             },
@@ -222,19 +228,27 @@ pub unsafe fn pintar(hwnd: HWND) {
         }
         ANIMANDO.set(ativo);
     }
-    let (cpu, mem) = uso::USO.get();
     let ram = cfg.uso == 1;
-    let valor = if ram { mem } else { cpu.map(|v| v as u32) };
-    if !musica && crate::painel::MODULO.get() == Modulo::Midia {
+    let valor = crate::indicador::valor();
+    let montar = || {
+        Layout::expandido(
+            w,
+            compacta,
+            musica,
+            valor.is_some(),
+            crate::painel::NIVEL.get(),
+        )
+    };
+    let mut l = montar();
+    if (crate::painel::aberto() || l.progresso > 0.)
+        && !l
+            .itens
+            .iter()
+            .any(|c| c.modulo == crate::painel::MODULO.get())
+    {
         crate::painel::cancelar(hwnd);
+        l = montar();
     }
-    let l = Layout::expandido(
-        w,
-        compacta,
-        musica,
-        valor.is_some(),
-        crate::painel::NIVEL.get(),
-    );
     let h = compacta + (l.escala * l.base).round() as i32;
     let destino_tela = POINT {
         x: r.left,
@@ -326,8 +340,8 @@ fn composicao_em_tres_escalas() {
                 let l = Layout::novo(w, h, musica, true);
                 let mut agora = std::mem::zeroed();
                 GetLocalTime(&mut agora);
-                uso::atualizar();
-                let memoria = uso::USO.get().1;
+                crate::uso::atualizar();
+                let memoria = crate::uso::USO.get().1;
                 let mut faixa = Faixa::default();
                 if musica {
                     faixa.titulo = "Teste de truncamento de um título muito extenso".into();
