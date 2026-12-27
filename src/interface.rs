@@ -95,15 +95,18 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
             }
             Modulo::Uso => {
                 if let Some(v) = valor {
-                    t.simbolo(
-                        x + 8.,
-                        0.,
-                        20.,
-                        36.,
-                        if ram { "\u{e950}" } else { "\u{eea1}" },
-                        15.,
-                        branco,
-                    );
+                    if ram {
+                        // Módulo de memória com três chips e contatos.
+                        t.caixa(x + 10., 13., 17., 9., 1.5, branco);
+                        for k in 0..3 {
+                            t.caixa(x + 12. + k as f32 * 5., 15., 3., 5., 0.5, argb(cores.fundo));
+                        }
+                        for k in 0..6 {
+                            t.caixa(x + 12. + k as f32 * 2.5, 22., 1.3, 1.5, 0., branco);
+                        }
+                    } else {
+                        t.simbolo(x + 8., 0., 20., 36., "\u{e950}", 15., branco);
+                    }
                     t.anel(x + 44., 18., 7., 1., 0xff49494c);
                     t.anel(x + 44., 18., 7., v as f32 / 100., destaque);
                     t.texto(x + 59., 0., 39., 36., &format!("{v}%"), 12., true, branco);
