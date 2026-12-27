@@ -178,3 +178,54 @@ fn compara_caminhos_e_lancadores() {
     ));
     assert_eq!(nome(r"C:\Windows\explorer.exe"), "Explorador de Arquivos");
 }
+
+// Uma janela pode fechar entre a abertura do painel e o clique.
+pub fn ativar(j: &Janela) -> bool {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(j.hwnd, &mut pid);
+        if pid != j.pid || IsWindowVisible(j.hwnd) == 0 {
+            return false;
+        }
+        if IsIconic(j.hwnd) != 0 {
+            ShowWindowAsync(j.hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(j.hwnd) != 0
+    }
+}
+
+pub fn abrir(hwnd: HWND, caminho: &str) {
+    let caminho = normalizar(caminho);
+    let arquivo = Path::new(&caminho);
+    if !arquivo.is_absolute()
+        || !arquivo
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        return;
+    }
+    if let Some(j) = listar().iter().find(|j| mesmo_app(&j.caminho, &caminho)) {
+        // A política de foco pode recusar o pedido. Não lance uma cópia nesse caso.
+        ativar(j);
+        return;
+    }
+    let mut app = std::process::Command::new(arquivo);
+    let raiz = windows();
+    if arquivo.as_os_str().eq_ignore_ascii_case(
+        raiz.join(r"ImmersiveControlPanel\SystemSettings.exe")
+            .as_os_str(),
+    ) {
+        app = std::process::Command::new(raiz.join("explorer.exe"));
+        app.arg("ms-settings:");
+    }
+    if app.spawn().is_err() {
+        unsafe {
+            MessageBoxW(
+                hwnd,
+                windows_sys::w!("Aplicativo indisponível"),
+                windows_sys::w!("OrbitBar"),
+                MB_ICONWARNING,
+            );
+        }
+    }
+}
