@@ -5,13 +5,16 @@ mod config;
 mod configuracao;
 mod desktop;
 mod icones;
+mod indicador;
 mod interface;
 mod janelas;
 mod layout;
 mod midia;
+mod notificacoes;
 mod painel;
 mod relogio;
 mod render;
+mod sistema;
 mod tema;
 mod uso;
 mod volume;
@@ -84,7 +87,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             return Ok(());
         };
         config::aplicar(dados);
-        let largura = largura.max(1040);
+        let largura = largura.max(1420);
         MEDIDAS.set((largura, altura));
         let mut area: RECT = zeroed();
         if SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0) == 0 {
@@ -126,6 +129,8 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         tema::carregar();
 
         uso::atualizar();
+        indicador::atualizar();
+        notificacoes::atualizar();
         desktop::observar(janela);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
@@ -179,6 +184,8 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             // Recupera a visibilidade após Win+D ou falha no gancho do Windows.
             desktop::atualizar(hwnd);
             uso::atualizar();
+            indicador::atualizar();
+            notificacoes::atualizar();
             if IsWindowVisible(hwnd) != 0 {
                 InvalidateRect(hwnd, null_mut(), 0);
             }
