@@ -6,25 +6,36 @@ use windows_sys::Win32::{
 
 const LADO: i32 = 32;
 const BYTES: usize = (LADO * LADO * 4) as usize;
-const APPS: [&str; 4] = [
-    "explorer.exe",
-    "System32/notepad.exe",
-    "System32/calc.exe",
-    "ImmersiveControlPanel/SystemSettings.exe",
-];
-
+type Imagem = Option<Arc<[u8]>>;
 thread_local! {
-    static ICONES: [Option<Arc<[u8]>>; 4] = APPS.map(extrair);
+    static ICONES:std::cell::RefCell<Vec<(String,Imagem)>>=const{std::cell::RefCell::new(Vec::new())};
 }
 
-/// Imagem 32 × 32 em BGRA pré-multiplicado, reutilizada a cada quadro.
-pub fn pixels(indice: usize) -> Option<Arc<[u8]>> {
-    ICONES.with(|icones| icones.get(indice).cloned().flatten())
+/// Cada entrada acompanha o caminho do executável, inclusive após reordenação.
+pub fn pixels(indice: usize) -> Imagem {
+    let cfg = crate::config::atual();
+    let nome = cfg.apps.get(indice)?;
+    ICONES.with(|cache| {
+        let mut lista = cache.borrow_mut();
+        lista.truncate(cfg.apps.len());
+        if let Some((anterior, imagem)) = lista.get(indice) {
+            if anterior == nome {
+                return imagem.clone();
+            }
+        }
+        let imagem = extrair(nome);
+        if lista.len() <= indice {
+            lista.resize_with(indice + 1, Default::default);
+        }
+        lista[indice] = (nome.clone(), imagem.clone());
+        imagem
+    })
 }
-
-fn extrair(nome: &str) -> Option<Arc<[u8]>> {
-    let raiz = std::env::var_os("SystemRoot")?;
-    let caminho = std::path::PathBuf::from(raiz).join(nome.replace('/', "\\"));
+fn extrair(nome: &str) -> Imagem {
+    let caminho = std::path::Path::new(nome);
+    if !caminho.is_absolute() {
+        return None;
+    }
     let wide: Vec<u16> = caminho.as_os_str().encode_wide().chain([0]).collect();
     let mut icone = null_mut();
     unsafe {
