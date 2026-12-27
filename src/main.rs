@@ -14,11 +14,12 @@ fn main() {
 
     let largura: i32 = 1200;
     let altura: i32 = 48;
-    let visivel: bool = false;
+    let visivel: bool = true;
 
     println!("Largura: {largura}\nAltura: {altura}\nVisivel: {visivel}"); 
 
     if visivel {
+        orbitbar::abrir(largura, altura).unwrap();
         println!("OrbitBar está visível!"); 
     } else {
         println!("OrbitBar está oculta!");
