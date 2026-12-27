@@ -28,6 +28,7 @@ pub struct Layout {
 thread_local! {pub static ATUAL:RefCell<Layout>=RefCell::new(Layout::default());}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Acao {
+    Configurar,
     App(usize),
     Tocar,
     Menos,
@@ -102,6 +103,7 @@ impl Layout {
             return None;
         }
         match c.modulo {
+            Modulo::Configurar => Some(Acao::Configurar),
             Modulo::Apps if (6.0..c.largura - 6.).contains(&local) => {
                 Some(Acao::App(((local - 6.) / 31.) as usize))
             }

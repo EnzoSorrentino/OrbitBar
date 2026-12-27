@@ -14,6 +14,7 @@ pub const NUM_BOTOES: usize = 37;
 
 fn indice(acao: Acao) -> Option<usize> {
     match acao {
+        Acao::Configurar => None,
         Acao::App(i) if i < 32 => Some(i),
         Acao::App(_) => None,
         Acao::Tocar => Some(32),
@@ -31,6 +32,9 @@ fn hover_sem_colisao() {
 }
 unsafe fn executar(hwnd: HWND, acao: Acao) {
     match acao {
+        Acao::Configurar => {
+            PostMessageW(hwnd, WM_APP + 12, 0, 0);
+        }
         Acao::App(indice) => {
             let cfg = crate::config::atual();
             let Some(caminho) = cfg.apps.get(indice) else {
