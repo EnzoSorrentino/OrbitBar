@@ -204,3 +204,125 @@ fn limites_reais_ou_ocultos() {
         RoUninitialize();
     }
 }
+
+use crate::render::Tela;
+use windows_sys::Win32::Foundation::HWND;
+
+fn periodo(min: u64) -> String {
+    if min % 1440 == 0 {
+        format!("{} d", min / 1440)
+    } else if min % 60 == 0 {
+        format!("{} h", min / 60)
+    } else {
+        format!("{} min", min)
+    }
+}
+
+fn memoria(bytes: u64) -> String {
+    format!("{:.1} GiB", bytes as f64 / 1073741824.).replace('.', ",")
+}
+pub fn desenhar(t: &Tela, acento: u32) {
+    const BRANCO: u32 = 0xfffafafa;
+    const CINZA: u32 = 0xffb0b0b7;
+    t.caixa(151., 261., 42., 4., 2., 0xff727278);
+    t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
+    let modo = config::atual().uso;
+    let Some(v) = valor() else {
+        return;
+    };
+    let (nome, legenda) = match modo {
+        0 => ("Processador", "CPU em uso"),
+        1 => ("Memória física", "RAM em uso"),
+        _ => ("Limites do Codex", "Cota usada"),
+    };
+    t.texto(22., 12., 265., 32., nome, 18., true, BRANCO);
+    t.anel(66., 100., 41., 1., 0xff38383e);
+    t.anel(66., 100., 41., v as f32 / 100., acento);
+    let valor = format!("{v}%");
+    t.texto(
+        66. - t.largura(&valor, 19.) / 2.,
+        82.,
+        80.,
+        36.,
+        &valor,
+        19.,
+        true,
+        BRANCO,
+    );
+    t.texto(129., 73., 190., 27., legenda, 16., true, BRANCO);
+    t.texto(
+        129.,
+        101.,
+        190.,
+        22.,
+        if modo == 2 {
+            "Conta do Codex CLI"
+        } else {
+            "Neste computador"
+        },
+        13.,
+        false,
+        CINZA,
+    );
+    let linha = |i: u32, k: &str, v: &str| {
+        let y = 154. + (i as f32) * 32.;
+        let largura = t.largura(v, 13.) + 5.;
+        t.texto(22., y, 290. - largura, 26., k, 13., false, CINZA);
+        t.texto(322. - largura, y, largura, 26., v, 13., true, BRANCO);
+    };
+    match modo {
+        0 => {
+            let mut info = unsafe { std::mem::zeroed() };
+            unsafe {
+                windows_sys::Win32::System::SystemInformation::GetNativeSystemInfo(&mut info)
+            };
+            linha(
+                0,
+                "Processadores lógicos",
+                &info.dwNumberOfProcessors.to_string(),
+            );
+            linha(1, "Tempo ocioso", &format!("{}%", 100 - v));
+        }
+        1 => {
+            if let Some((total, livre)) = uso::MEMORIA.get() {
+                linha(0, "Em uso", &memoria(total.saturating_sub(livre)));
+                linha(1, "Disponível", &memoria(livre));
+                linha(2, "Total", &memoria(total));
+            }
+        }
+        _ => {
+            for (i, j) in vigentes().iter().enumerate() {
+                if let Some(j) = j {
+                    let nome = j
+                        .minutos
+                        .map(|m| format!("Período de {}", periodo(m)))
+                        .unwrap_or_else(|| {
+                            if i == 0 {
+                                "Principal".into()
+                            } else {
+                                "Secundária".into()
+                            }
+                        });
+                    let mut detalhe = format!("{}%", j.usado);
+                    if let Some(r) = j.reinicio {
+                        let min = r.saturating_sub(agora()).div_ceil(60);
+                        detalhe.push_str(&format!(" · renova em {}h{:02}", min / 60, min % 60));
+                    }
+                    linha(i as u32, &nome, &detalhe);
+                }
+            }
+            linha(2, "Atualização", "A cada 5 min");
+        }
+    }
+}
+
+pub unsafe fn clicar(hwnd: HWND, _x: f32, _y: f32) {
+    crate::painel::mudar(hwnd, false);
+}
+
+#[test]
+fn unidades_em_portugues() {
+    assert_eq!(periodo(300), "5 h");
+    assert_eq!(periodo(10080), "7 d");
+    assert_eq!(memoria(1610612736), "1,5 GiB");
+}
