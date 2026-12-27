@@ -32,6 +32,9 @@ pub unsafe fn expandir(hwnd: HWND, modulo: Modulo) {
     if modulo == Modulo::Apps {
         crate::apps::preparar();
     }
+    if modulo == Modulo::Relogio {
+        crate::relogio::iniciar();
+    }
     mudar(hwnd, true);
 }
 pub fn aberto() -> bool {
@@ -275,11 +278,16 @@ thread_local! {
     static PREVIA:Cell<f32>=const{Cell::new(0.)};
 }
 unsafe fn cancelar_arraste() {
+    if crate::sistema::arrastando() {
+        crate::sistema::soltar();
+        ReleaseCapture();
+    }
     if ARRASTE.take().is_some() {
         ReleaseCapture();
     }
 }
 pub fn soltar() {
+    crate::sistema::soltar();
     ARRASTE.set(None);
 }
 fn fracao(x: f32, inicio: f32, tamanho: f32) -> f32 {
@@ -302,7 +310,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
         })
         .unwrap_or_default();
     let dentro = (0.0..largura).contains(&x);
-    if !dentro && ARRASTE.get().is_none() {
+    if !dentro && ARRASTE.get().is_none() && !crate::sistema::arrastando() {
         if msg == WM_LBUTTONUP {
             mudar(hwnd, false);
         }
@@ -314,12 +322,22 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
         }
         return true;
     }
-    if MODULO.get() == Modulo::Apps {
+    if MODULO.get() == Modulo::Volume {
+        crate::sistema::mouse(hwnd, msg, x, y);
+        return true;
+    }
+    if MODULO.get() != Modulo::Midia {
         if msg == WM_MOUSEMOVE {
             SetCursor(LoadCursorW(std::ptr::null_mut(), IDC_HAND));
         }
         if msg == WM_LBUTTONUP {
-            crate::apps::clicar(hwnd, x, y, false);
+            match MODULO.get() {
+                Modulo::Apps => crate::apps::clicar(hwnd, x, y, false),
+                Modulo::Relogio => crate::relogio::clicar(hwnd, x, y),
+                Modulo::Uso => crate::indicador::clicar(hwnd, x, y),
+                Modulo::Notificacoes => crate::notificacoes::clicar(hwnd, x, y),
+                _ => mudar(hwnd, false),
+            }
         }
         return true;
     }
