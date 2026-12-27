@@ -6,6 +6,7 @@ mod midia;
 mod relogio;
 mod tema;
 mod uso;
+mod vidro;
 
 use std::{io, mem::zeroed, ptr::null_mut};
 use windows_sys::Win32::{
@@ -22,7 +23,7 @@ fn posicao(area: RECT, largura: i32, altura: i32) -> (i32, i32, i32, i32) {
     (x, y, w, h)
 }
 
-/// Abre a barra até o usuário clicar nela ou pressionar Esc.
+/// Abre a barra até o usuário clicar no X ou pressionar Esc.
 pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
     unsafe {
         let mut area: RECT = zeroed();
@@ -42,8 +43,9 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         if RegisterClassW(&classe) == 0 {
             return Err(io::Error::last_os_error());
         }
+        let fundo = vidro::criar(instancia, x, y, w, h);
         let janela = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TOPMOST,
+            WS_EX_APPWINDOW | WS_EX_LAYERED | WS_EX_TOPMOST,
             nome,
             nome,
             WS_POPUP,
@@ -51,7 +53,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
             y,
             w,
             h,
-            null_mut(),
+            fundo.0,
             null_mut(),
             instancia,
             null_mut(),
@@ -63,7 +65,12 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         }
         tema::carregar();
         interface::recortar(janela, w, h);
-        SetLayeredWindowAttributes(janela, 0, 238, LWA_ALPHA);
+        SetLayeredWindowAttributes(
+            janela,
+            0,
+            if fundo.0.is_null() { 235 } else { 204 },
+            LWA_ALPHA,
+        );
         uso::atualizar();
         ShowWindow(janela, SW_SHOW);
         if SetTimer(janela, 1, 1000, None) == 0 {
