@@ -1,8 +1,5 @@
 use std::{
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use windows::{
@@ -113,8 +110,7 @@ fn tempos_validos() {
     assert_eq!(intervalo(0, 15, 16), None);
     assert_eq!(intervalo(i64::MIN, i64::MAX, 0), None);
 }
-fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa> {
-    let sessao = manager.GetCurrentSession()?;
+fn consultar(sessao: &Sessao, anterior: &Faixa) -> windows::core::Result<Faixa> {
     let dados = sessao.TryGetMediaPropertiesAsync()?.get()?;
     let titulo = dados.Title()?.to_string_lossy();
     let artista = dados.Artist()?.to_string_lossy();
@@ -126,7 +122,7 @@ fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa
         };
     let info = sessao.GetPlaybackInfo()?;
     let tocando = info.PlaybackStatus()? == Status::Playing;
-    let tempo = tempo(&sessao, &info, tocando);
+    let tempo = tempo(sessao, &info, tocando);
     let controles = info.Controls().ok();
     let mut faixa = Faixa {
         titulo,
@@ -153,17 +149,93 @@ fn consultar(manager: &Manager, anterior: &Faixa) -> windows::core::Result<Faixa
     Ok(faixa)
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy)]
+pub enum Comando {
+    Anterior,
+    Alternar,
+    Proxima,
+    Buscar(f64),
+}
+impl Tempo {
+    fn destino(&self, f: f64) -> Option<i64> {
+        let (a, b) = self.busca?;
+        if !(0.0..=1.0).contains(&f) {
+            return None;
+        }
+        let alvo = self
+            .inicio
+            .checked_add((self.tamanho as f64 * f).round() as i64)?;
+        Some(alvo.clamp(a, b))
+    }
+}
+#[test]
+fn busca_limitada() {
+    let mut t = Tempo {
+        inicio: 100,
+        tamanho: 1000,
+        posicao: 0.,
+        busca: Some((200, 900)),
+    };
+    assert_eq!(t.destino(0.), Some(200));
+    assert_eq!(t.destino(0.5), Some(600));
+    assert_eq!(t.destino(1.), Some(900));
+    assert_eq!(t.destino(f64::NAN), None);
+    t.busca = None;
+    assert_eq!(t.destino(0.5), None);
+}
+
+fn executar(s: &Sessao, esperada: &Faixa, cmd: Comando) -> windows::core::Result<bool> {
+    let dados = s.TryGetMediaPropertiesAsync()?.get()?;
+    if dados.Title()?.to_string_lossy() != esperada.titulo
+        || dados.Artist()?.to_string_lossy() != esperada.artista
+    {
+        return Ok(false);
+    }
+    let info = s.GetPlaybackInfo()?;
+    let controles = info.Controls()?;
+    let tocando = info.PlaybackStatus()? == Status::Playing;
+    match cmd {
+        Comando::Anterior if controles.IsPreviousEnabled()? => s.TrySkipPreviousAsync()?.get(),
+        Comando::Proxima if controles.IsNextEnabled()? => s.TrySkipNextAsync()?.get(),
+        Comando::Alternar if controles.IsPlayPauseToggleEnabled()? => {
+            s.TryTogglePlayPauseAsync()?.get()
+        }
+        Comando::Alternar if tocando && controles.IsPauseEnabled()? => s.TryPauseAsync()?.get(),
+        Comando::Alternar if !tocando && controles.IsPlayEnabled()? => s.TryPlayAsync()?.get(),
+        Comando::Buscar(f) if controles.IsPlaybackPositionEnabled()? => {
+            if let Some(alvo) = tempo(s, &info, tocando).and_then(|t| t.destino(f)) {
+                return s.TryChangePlaybackPositionAsync(alvo)?.get();
+            }
+            Ok(false)
+        }
+        _ => Ok(false),
+    }
+}
+
+use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
+
 pub struct Player {
-    atual: Arc<Mutex<Faixa>>,
-    parar: Arc<AtomicBool>,
+    atual: Arc<Mutex<(Faixa, u64)>>,
+    fila: SyncSender<(u64, Comando)>,
+}
+pub fn enviar(c: Comando) {
+    PLAYER.with(|p| {
+        if let Ok(valor) = p.atual.lock() {
+            if !valor.0.titulo.is_empty() {
+                let _ = p.fila.try_send((valor.1, c));
+            }
+        }
+    });
 }
 
 impl Player {
     pub fn iniciar() -> Self {
-        let player = Self::default();
+        let (fila, rx) = sync_channel(8);
+        let player = Self {
+            atual: Arc::default(),
+            fila,
+        };
         let atual = player.atual.clone();
-        let parar = player.parar.clone();
         let _ = std::thread::Builder::new()
             .name("midia".into())
             .spawn(move || unsafe {
@@ -171,36 +243,51 @@ impl Player {
                     return;
                 }
                 let mut manager = None;
-                while !parar.load(Ordering::Relaxed) {
+                let mut sessao: Option<Sessao> = None;
+                let mut faixa = Faixa::default();
+                let mut revisao = 0u64;
+                loop {
                     if manager.is_none() {
                         manager = Manager::RequestAsync().and_then(|op| op.get()).ok();
                     }
-                    let anterior = atual.lock().map(|v| v.clone()).unwrap_or_default();
-                    let faixa = manager
+                    let nova = manager.as_ref().and_then(|m| m.GetCurrentSession().ok());
+                    let mudou = nova != sessao;
+                    sessao = nova;
+                    let anterior = Faixa::default();
+                    let proxima = sessao
                         .as_ref()
-                        .and_then(|m| consultar(m, &anterior).ok())
+                        .and_then(|s| consultar(s, if mudou { &anterior } else { &faixa }).ok())
                         .unwrap_or_default();
-                    if let Ok(mut valor) = atual.lock() {
-                        *valor = faixa;
+                    // Ignorar cliques pendentes se o player ou a faixa tiver mudado.
+                    if mudou || faixa.titulo != proxima.titulo || faixa.artista != proxima.artista {
+                        revisao = revisao.wrapping_add(1);
                     }
-                    std::thread::sleep(Duration::from_secs(if manager.is_some() { 1 } else { 10 }));
+                    faixa = proxima;
+                    if let Ok(mut valor) = atual.lock() {
+                        *valor = (faixa.clone(), revisao);
+                    }
+                    let pausa = Duration::from_secs(if manager.is_some() { 1 } else { 10 });
+                    match rx.recv_timeout(pausa) {
+                        Ok((id, cmd)) if id == revisao => {
+                            if let Some(s) = sessao.as_ref() {
+                                let _ = executar(s, &faixa, cmd);
+                            }
+                        }
+                        Err(RecvTimeoutError::Disconnected) => break,
+                        _ => {}
+                    }
                 }
+                drop(sessao);
                 drop(manager);
                 RoUninitialize();
             });
         player
     }
     pub fn ler(&self) -> Faixa {
-        self.atual.lock().map(|f| f.clone()).unwrap_or_default()
-    }
-}
-impl Drop for Player {
-    fn drop(&mut self) {
-        self.parar.store(true, Ordering::Relaxed);
+        self.atual.lock().map(|f| f.0.clone()).unwrap_or_default()
     }
 }
 thread_local! {pub static PLAYER:Player=Player::iniciar();}
-
 #[test]
 fn capa_bmp_em_memoria() -> windows::core::Result<()> {
     use windows::core::Interface;
