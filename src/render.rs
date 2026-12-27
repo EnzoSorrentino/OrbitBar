@@ -155,6 +155,26 @@ impl Tela {
         }
     }
 
+    pub fn largura(&self, valor: &str, tam: f32) -> f32 {
+        if valor.is_empty() {
+            return 0.;
+        }
+        let Ok(fonte) = self.fonte(tam, false, false) else {
+            return 0.;
+        };
+        let texto: Vec<_> = valor.encode_utf16().collect();
+        unsafe {
+            let Ok(layout) = self.escrita.CreateTextLayout(&texto, &fonte, 4096., 36.) else {
+                return 0.;
+            };
+            let mut medidas = DWRITE_TEXT_METRICS::default();
+            if layout.GetMetrics(&mut medidas).is_ok() {
+                medidas.width.ceil()
+            } else {
+                0.
+            }
+        }
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn texto(
         &self,

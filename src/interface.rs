@@ -56,7 +56,11 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                 } else {
                     t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
                 }
-                let limite = if faixa.artista.is_empty() { 166. } else { 101. };
+                let limite = if faixa.artista.is_empty() {
+                    166.
+                } else {
+                    161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
+                };
                 let largura = t.texto(x + 38., 0., limite, 36., &faixa.titulo, 12., true, branco);
                 t.texto(
                     x + 44. + largura,
