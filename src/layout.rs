@@ -72,9 +72,7 @@ impl Layout {
                 "Relógio" => (Relogio, if avisos { 142. } else { 114. }),
                 _ => continue,
             };
-            {
-                reserva = reserva.max(PAINEL - largura);
-            }
+            reserva = reserva.max(PAINEL - largura);
             compacta += largura;
             let original = largura;
             let largura = if modulo == painel {
@@ -105,7 +103,7 @@ impl Layout {
         // A escala permanece estável durante a expansão, inclusive em telas estreitas.
         let limite = compacta + reserva + (itens.len() - 1) as f32 * INTERVALO;
         let escala = (h as f32 / ALTURA).min(w as f32 / (limite.max(total) + 8.));
-        let inicio = ((w as f32 - total * escala) / 2.).round() / escala;
+        let inicio = (w as f32 / escala - total) / 2.;
         for item in &mut itens {
             item.x += inicio;
         }
