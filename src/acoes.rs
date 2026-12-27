@@ -82,6 +82,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
     if GetWindowLongPtrW(hwnd, GWLP_USERDATA) != id as isize {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, id as isize);
         InvalidateRect(hwnd, null_mut(), 0);
+        SetTimer(hwnd, 2, 16, None);
         if id != 0 {
             let mut evento = TRACKMOUSEEVENT {
                 cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

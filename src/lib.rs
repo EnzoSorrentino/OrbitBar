@@ -1,4 +1,5 @@
 mod acoes;
+mod animacao;
 mod icones;
 mod interface;
 mod midia;
@@ -89,6 +90,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
 
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPARAM) -> LRESULT {
     match msg {
+        WM_TIMER if tecla == 2 => animacao::atualizar(hwnd),
         WM_TIMER if tecla == 1 => {
             uso::atualizar();
             InvalidateRect(hwnd, null_mut(), 0);
@@ -104,6 +106,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         }
         WM_DESTROY => {
             KillTimer(hwnd, 1);
+            KillTimer(hwnd, 2);
             PostQuitMessage(0);
         }
         _ => return DefWindowProcW(hwnd, msg, tecla, dados),

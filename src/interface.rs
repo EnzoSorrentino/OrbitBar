@@ -185,20 +185,25 @@ pub unsafe fn pintar(hwnd: HWND) {
     t.linha(830, 949, 11, &data, 12, tema.destaque, false, false);
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWLP_USERDATA};
     let hover = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as i32;
-    for &(x, icone) in crate::acoes::BOTOES {
+    for (i, &(x, icone)) in crate::acoes::BOTOES.iter().enumerate() {
+        let nivel = crate::animacao::nivel(i);
         let ativo = hover == x;
-        if ativo {
+        if nivel > 0 {
             t.caixa(
                 x - 19,
                 x + 19,
-                9,
-                if x == 970 { 0x544ACC } else { 0x584637 },
+                12 - 3 * nivel / 100,
+                crate::animacao::misturar(
+                    if x == 546 { tema.destaque } else { tema.fundo },
+                    if x == 970 { 0x544ACC } else { 0x584637 },
+                    nivel,
+                ),
             );
         }
         let imagem = crate::icones::obter(x);
         if !imagem.is_null() {
             use windows_sys::Win32::UI::WindowsAndMessaging::{DrawIconEx, DI_NORMAL};
-            let lado = t.x(26).min(h - 6);
+            let lado = t.x(26 + 5 * nivel / 100).min(h - 6);
             if DrawIconEx(
                 dc,
                 t.x(x) - lado / 2,
@@ -221,7 +226,7 @@ pub unsafe fn pintar(hwnd: HWND) {
             } else {
                 icone
             },
-            if x == 970 { 13 } else { 19 },
+            if x == 970 { 13 } else { 19 } + nivel * 3 / 100,
             if x == 546 && !ativo {
                 tema.fundo
             } else if ativo {
