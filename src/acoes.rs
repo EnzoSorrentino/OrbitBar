@@ -1,4 +1,4 @@
-use std::{process::Command, ptr::null_mut};
+use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::InvalidateRect,
@@ -15,6 +15,8 @@ pub const NUM_BOTOES: usize = 37;
 fn indice(acao: Acao) -> Option<usize> {
     match acao {
         Acao::Configurar => None,
+        Acao::Atalho(i) => Some(8 + i),
+        Acao::Aplicativos => Some(11),
         Acao::App(i) if i < 32 => Some(i),
         Acao::App(_) => None,
         Acao::Tocar => Some(32),
@@ -35,41 +37,14 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
         Acao::Configurar => {
             PostMessageW(hwnd, WM_APP + 12, 0, 0);
         }
+        Acao::Atalho(i) => crate::janelas::atalho(i),
+        Acao::Aplicativos => painel::expandir(hwnd, crate::layout::Modulo::Apps),
         Acao::App(indice) => {
-            let cfg = crate::config::atual();
-            let Some(caminho) = cfg.apps.get(indice) else {
-                return;
-            };
-            let caminho = std::path::Path::new(caminho);
-            if !caminho.is_absolute()
-                || !caminho
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-            {
-                return;
+            if let Some(caminho) = crate::config::atual().apps.get(indice) {
+                crate::janelas::abrir(hwnd, caminho);
             }
-            let mut app = Command::new(caminho);
-            if let Some(raiz) = std::env::var_os("SystemRoot") {
-                let raiz = std::path::PathBuf::from(raiz);
-                if caminho.as_os_str().eq_ignore_ascii_case(
-                    raiz.join(r"ImmersiveControlPanel\SystemSettings.exe")
-                        .as_os_str(),
-                ) {
-                    app = Command::new(raiz.join("explorer.exe"));
-                    app.arg("ms-settings:");
-                }
-            }
-            if app.spawn().is_err() {
-                MessageBoxW(
-                    hwnd,
-                    windows_sys::w!("Aplicativo indisponível"),
-                    windows_sys::w!("OrbitBar"),
-                    MB_ICONWARNING,
-                );
-            }
-            return;
         }
-        Acao::Tocar => painel::mudar(hwnd, true),
+        Acao::Tocar => painel::expandir(hwnd, crate::layout::Modulo::Midia),
         Acao::Menos => volume::ajustar(-0.02),
         Acao::Mudo => volume::mudo(),
         Acao::Mais => volume::ajustar(0.02),
@@ -83,6 +58,9 @@ unsafe fn executar(hwnd: HWND, acao: Acao) {
     };
 }
 pub unsafe fn menu(hwnd: HWND) {
+    if painel::contexto_apps(hwnd) {
+        return;
+    }
     let menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 4, windows_sys::w!("Configurar"));
     let f = midia::PLAYER.with(|p| p.ler());
