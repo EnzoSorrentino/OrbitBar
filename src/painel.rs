@@ -258,6 +258,34 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
         );
     }
     let y = linha(f);
+    if let Some(ativo) = f.aleatorio {
+        t.simbolo(
+            27.,
+            y - 20.,
+            40.,
+            40.,
+            "\u{e8b1}",
+            17.,
+            if ativo { acento } else { CINZA },
+        );
+        if ativo {
+            t.caixa(45., y + 14., 4., 4., 2., acento);
+        }
+    }
+    if let Some(modo) = f.repetir {
+        t.simbolo(
+            277.,
+            y - 20.,
+            40.,
+            40.,
+            if modo == 1 { "\u{e8ed}" } else { "\u{e8ee}" },
+            17.,
+            if modo > 0 { acento } else { CINZA },
+        );
+        if modo > 0 {
+            t.caixa(295., y + 14., 4., 4., 2., acento);
+        }
+    }
     if f.anterior {
         t.simbolo(89., y - 20., 40., 40., "\u{e892}", 20., BRANCO);
     }
@@ -307,6 +335,8 @@ fn linha(f: &Faixa) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Alvo {
+    Aleatorio,
+    Repetir,
     Player,
     Anterior,
     Alternar,
@@ -322,6 +352,12 @@ fn alvo(x: f32, y: f32, f: &Faixa, som: bool) -> Alvo {
         return Alvo::Player;
     }
     if (y - linha(f)).abs() <= 23. {
+        if (x - 47.).abs() < 21. && f.aleatorio.is_some() {
+            return Alvo::Aleatorio;
+        }
+        if (x - 297.).abs() < 21. && f.repetir.is_some() {
+            return Alvo::Repetir;
+        }
         if (x - 109.).abs() < 22. && f.anterior {
             return Alvo::Anterior;
         }
@@ -455,6 +491,8 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
             ReleaseCapture();
         }
         match alvo {
+            Alvo::Aleatorio => midia::enviar_para(&f, Comando::Aleatorio),
+            Alvo::Repetir => midia::enviar_para(&f, Comando::Repetir),
             Alvo::Player => selecionar(hwnd, &f),
             Alvo::Anterior => midia::enviar_para(&f, Comando::Anterior),
             Alvo::Alternar => midia::enviar_para(&f, Comando::Alternar),
@@ -529,4 +567,16 @@ fn troca_entre_paineis_sem_colisao() {
     }
     MODULO.set(Modulo::Midia);
     NIVEIS.set([0.; 7]);
+}
+#[test]
+fn opcoes_so_quando_suportadas() {
+    let mut f = Faixa::default();
+    assert_eq!(alvo(47., linha(&f), &f, false), Alvo::Fechar);
+    assert_eq!(alvo(297., linha(&f), &f, false), Alvo::Fechar);
+    f.aleatorio = Some(false);
+    f.repetir = Some(0);
+    f.players = vec!["A".into(), "B".into()];
+    assert_eq!(alvo(130., 18., &f, false), Alvo::Player);
+    assert_eq!(alvo(47., linha(&f), &f, false), Alvo::Aleatorio);
+    assert_eq!(alvo(297., linha(&f), &f, false), Alvo::Repetir);
 }
