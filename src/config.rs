@@ -16,6 +16,7 @@ pub struct Config {
     pub apps: Vec<String>,
     pub tema: usize,
     pub uso: usize,
+    pub expandir_ao_apontar: bool,
 }
 
 impl Default for Config {
@@ -38,6 +39,7 @@ impl Default for Config {
             apps,
             tema: 0,
             uso: 0,
+            expandir_ao_apontar: false,
         }
     }
 }
@@ -106,6 +108,7 @@ fn ler(texto: &str) -> Option<Config> {
         let chave = k.trim().to_ascii_lowercase();
         match chave.as_str() {
             "configurado" => concluido = valor == "1",
+            "expandir_ao_apontar" => c.expandir_ao_apontar = valor == "1",
             "tema" => {
                 c.tema = NOMES
                     .iter()
@@ -172,6 +175,7 @@ fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
         "configurado=1".to_owned(),
         format!("tema={tema}"),
         format!("uso={uso}"),
+        format!("expandir_ao_apontar={}", u8::from(c.expandir_ao_apontar)),
         format!("ordem={}", c.ordem.join(",")),
         format!("ativos={}", c.ativos.join(",")),
         format!("fixados={}", c.apps.len()),
@@ -185,7 +189,13 @@ fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
             let chave = k.trim().to_ascii_lowercase();
             if matches!(
                 chave.as_str(),
-                "configurado" | "tema" | "uso" | "ordem" | "ativos" | "fixados"
+                "configurado"
+                    | "tema"
+                    | "uso"
+                    | "ordem"
+                    | "ativos"
+                    | "fixados"
+                    | "expandir_ao_apontar"
             ) || chave_app(&chave).is_some()
             {
                 continue;
@@ -233,6 +243,8 @@ mod testes {
         c.apps = vec![r"C:\Meus Apps\á=b.exe".into()];
         c.tema = 3;
         c.uso = 2;
+        assert!(!ler("configurado=1").unwrap().expandir_ao_apontar);
+        c.expandir_ao_apontar = true;
         let texto = escrever(&c, antigo).unwrap();
         assert_eq!(ler(&texto).unwrap(), c);
         assert!(texto.contains("fundo=#171717"));
