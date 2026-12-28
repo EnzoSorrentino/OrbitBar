@@ -115,6 +115,17 @@ impl Tela {
         &self.pincel
     }
 
+    pub fn linha(&self, a: (f32, f32), b: (f32, f32), espessura: f32, cor: u32) {
+        unsafe {
+            self.alvo.DrawLine(
+                D2D_POINT_2F { x: a.0, y: a.1 },
+                D2D_POINT_2F { x: b.0, y: b.1 },
+                self.cor(cor),
+                espessura,
+                None,
+            );
+        }
+    }
     pub fn caixa(&self, x: f32, y: f32, w: f32, h: f32, raio: f32, cor: u32) {
         if w <= 0. || h <= 0. {
             return;
