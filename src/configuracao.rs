@@ -17,6 +17,7 @@ const L: f32 = 820.;
 const H: f32 = 612.;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Acao {
+    Apontar,
     Alternar(usize),
     Mover(bool, usize, bool),
     Excluir(usize),
@@ -50,6 +51,7 @@ impl Editor {
         self.aviso = None;
         let d = &mut self.dados;
         match a {
+            Apontar => d.expandir_ao_apontar = !d.expandir_ao_apontar,
             Alternar(i) => {
                 let Some(nome) = d.ordem.get(i) else { return };
                 if d.ativos.contains(nome) {
@@ -158,6 +160,34 @@ impl Editor {
             CINZA,
         );
         t.caixa(28., 77., 362., 320., 18., CARD);
+        let ativo = d.expandir_ao_apontar;
+        t.caixa(
+            511.,
+            21.,
+            281.,
+            38.,
+            19.,
+            if foco == Some(Apontar) { BOTAO } else { CARD },
+        );
+        t.caixa(
+            526.,
+            30.,
+            34.,
+            19.,
+            9.5,
+            if ativo { MENTA } else { 0xff555963 },
+        );
+        t.caixa(if ativo { 544. } else { 529. }, 33., 13., 13., 6.5, BRANCO);
+        t.texto(
+            572.,
+            21.,
+            213.,
+            38.,
+            "Expandir ao passar o mouse",
+            14.,
+            false,
+            if ativo { BRANCO } else { CINZA },
+        );
         t.caixa(406., 77., 386., 320., 18., CARD);
         t.texto(48., 90., 300., 30., "Módulos", 17., true, BRANCO);
         t.texto(
@@ -165,7 +195,7 @@ impl Editor {
             119.,
             330.,
             21.,
-            "Ative e ordene da esquerda para a direita.",
+            "Reordene aqui ou arraste as cápsulas na barra.",
             13.,
             false,
             CINZA,
@@ -313,6 +343,7 @@ impl Editor {
         }
         botao(482., 551., 100., 40., Cancelar, "Cancelar", false);
         botao(596., 551., 196., 40., Salvar, "Salvar e abrir barra", true);
+        self.alvos.push(Alvo(511., 21., 281., 38., Apontar));
         for (i, _) in d.ordem.iter().enumerate() {
             self.alvos
                 .push(Alvo(44., 149. + 40. * i as f32, 234., 33., Alternar(i)));
