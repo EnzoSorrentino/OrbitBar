@@ -133,3 +133,69 @@ fn trafego_por_intervalo_real() {
         None
     );
 }
+
+use windows_sys::Win32::System::Performance::*;
+struct Disco {
+    consulta: isize,
+    leitura: isize,
+    escrita: isize,
+    ultima: Option<Instant>,
+}
+impl Drop for Disco {
+    fn drop(&mut self) {
+        unsafe {
+            PdhCloseQuery(self.consulta);
+        }
+    }
+}
+impl Disco {
+    fn abrir(unidade: &str) -> Option<Self> {
+        let mut consulta = 0;
+        if unsafe { PdhOpenQueryW(null(), 0, &mut consulta) } != 0 {
+            return None;
+        }
+        let mut d = Self {
+            consulta,
+            leitura: 0,
+            escrita: 0,
+            ultima: None,
+        };
+        let contador = |nome: &str| {
+            let caminho: Vec<_> = format!(r"\LogicalDisk({unidade})\Disk {nome} Bytes/sec")
+                .encode_utf16()
+                .chain([0])
+                .collect();
+            let mut id = 0;
+            (unsafe { PdhAddEnglishCounterW(consulta, caminho.as_ptr(), 0, &mut id) } == 0)
+                .then_some(id)
+        };
+        d.leitura = contador("Read")?;
+        d.escrita = contador("Write")?;
+        Some(d)
+    }
+    fn ler(&mut self) -> Result<Option<(f64, f64)>, ()> {
+        if unsafe { PdhCollectQueryData(self.consulta) } != 0 {
+            return Err(());
+        }
+        // Taxas PDH exigem uma amostra de referência.
+        let agora = Instant::now();
+        if self
+            .ultima
+            .replace(agora)
+            .is_none_or(|t| agora.duration_since(t) > Duration::from_secs(5))
+        {
+            return Ok(None);
+        }
+        let valor = |id| unsafe {
+            let mut dado: PDH_FMT_COUNTERVALUE = zeroed();
+            if PdhGetFormattedCounterValue(id, PDH_FMT_DOUBLE, null_mut(), &mut dado) != 0
+                || !matches!(dado.CStatus, PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA)
+            {
+                return Err(());
+            }
+            let n = dado.Anonymous.doubleValue;
+            (n.is_finite() && n >= 0.).then_some(n).ok_or(())
+        };
+        Ok(Some((valor(self.leitura)?, valor(self.escrita)?)))
+    }
+}
