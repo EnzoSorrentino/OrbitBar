@@ -17,6 +17,8 @@ pub struct Faixa {
     pub players: Vec<String>,
     pub selecionado: Option<usize>,
     pub player: String,
+    pub aleatorio: Option<bool>,
+    pub repetir: Option<u8>,
     pub revisao: u64,
     pub titulo: String,
     pub artista: String,
@@ -138,6 +140,16 @@ fn consultar(sessao: &Sessao, anterior: &Faixa) -> windows::core::Result<Faixa> 
         ..Default::default()
     };
     if let Some(c) = controles {
+        if c.IsShuffleEnabled().unwrap_or(false) {
+            faixa.aleatorio = info.IsShuffleActive().and_then(|v| v.Value()).ok();
+        }
+        if c.IsRepeatEnabled().unwrap_or(false) {
+            faixa.repetir = info
+                .AutoRepeatMode()
+                .and_then(|v| v.Value())
+                .ok()
+                .and_then(modo);
+        }
         faixa.anterior = c.IsPreviousEnabled().unwrap_or(false);
         faixa.proxima = c.IsNextEnabled().unwrap_or(false);
         faixa.permite_busca = c.IsPlaybackPositionEnabled().unwrap_or(false)
@@ -153,8 +165,36 @@ fn consultar(sessao: &Sessao, anterior: &Faixa) -> windows::core::Result<Faixa> 
     Ok(faixa)
 }
 
+use windows::Media::MediaPlaybackAutoRepeatMode as Repeticao;
+fn modo(m: Repeticao) -> Option<u8> {
+    match m {
+        Repeticao::None => Some(0),
+        Repeticao::Track => Some(1),
+        Repeticao::List => Some(2),
+        _ => None,
+    }
+}
+fn proximo(m: u8) -> Option<Repeticao> {
+    match m {
+        0 => Some(Repeticao::List),
+        2 => Some(Repeticao::Track),
+        1 => Some(Repeticao::None),
+        _ => None,
+    }
+}
+#[test]
+fn repeticao_sem_modos_desconhecidos() {
+    assert_eq!(modo(Repeticao(3)), None);
+    assert_eq!(proximo(3), None);
+    for (atual, novo) in [(0, 2), (2, 1), (1, 0)] {
+        assert_eq!(proximo(atual).and_then(modo), Some(novo));
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Comando {
+    Aleatorio,
+    Repetir,
     Selecionar(Option<usize>),
     Anterior,
     Alternar,
@@ -200,6 +240,23 @@ fn executar(s: &Sessao, esperada: &Faixa, cmd: Comando) -> windows::core::Result
     let controles = info.Controls()?;
     let tocando = info.PlaybackStatus()? == Status::Playing;
     match cmd {
+        Comando::Aleatorio if controles.IsShuffleEnabled()? => {
+            let valor = info.IsShuffleActive()?.Value()?;
+            if esperada.aleatorio != Some(valor) {
+                return Ok(false);
+            }
+            s.TryChangeShuffleActiveAsync(!valor)?.get()
+        }
+        Comando::Repetir if controles.IsRepeatEnabled()? => {
+            let atual = modo(info.AutoRepeatMode()?.Value()?);
+            if atual != esperada.repetir {
+                return Ok(false);
+            }
+            let Some(novo) = atual.and_then(proximo) else {
+                return Ok(false);
+            };
+            s.TryChangeAutoRepeatModeAsync(novo)?.get()
+        }
         Comando::Anterior if controles.IsPreviousEnabled()? => s.TrySkipPreviousAsync()?.get(),
         Comando::Proxima if controles.IsNextEnabled()? => s.TrySkipNextAsync()?.get(),
         Comando::Alternar if controles.IsPlayPauseToggleEnabled()? => {
