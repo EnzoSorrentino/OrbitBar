@@ -7,7 +7,7 @@ use std::{
 };
 
 pub const MODULOS: [&str; 6] = ["Apps", "Mídia", "Notificações", "Sistema", "Uso", "Relógio"];
-const USOS: [&str; 3] = ["CPU", "RAM", "Codex"];
+pub const USOS: [&str; 6] = ["CPU", "RAM", "Codex", "GPU", "Rede", "Disco"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -16,6 +16,7 @@ pub struct Config {
     pub apps: Vec<String>,
     pub tema: usize,
     pub uso: usize,
+    pub indicadores: Vec<usize>,
     pub expandir_ao_apontar: bool,
 }
 
@@ -39,6 +40,7 @@ impl Default for Config {
             apps,
             tema: 0,
             uso: 0,
+            indicadores: vec![0],
             expandir_ao_apontar: false,
         }
     }
@@ -95,11 +97,17 @@ fn chave_app(chave: &str) -> Option<usize> {
     chave.strip_prefix("app.")?.parse().ok()
 }
 
+fn indicador(s: &str) -> Option<usize> {
+    USOS.iter()
+        .position(|nome| nome.eq_ignore_ascii_case(s.trim()))
+}
+
 fn ler(texto: &str) -> Option<Config> {
     let mut c = Config::default();
     let mut concluido = false;
     let mut lista = std::collections::BTreeMap::new();
     let mut fixados = false;
+    let mut indicadores = Vec::new();
     for linha in texto.trim_start_matches('\u{feff}').lines() {
         let Some((k, v)) = linha.split_once('=') else {
             continue;
@@ -115,11 +123,14 @@ fn ler(texto: &str) -> Option<Config> {
                     .position(|s| s.to_lowercase() == valor.to_lowercase())
                     .unwrap_or(0)
             }
-            "uso" => {
-                c.uso = USOS
-                    .iter()
-                    .position(|s| s.eq_ignore_ascii_case(valor))
-                    .unwrap_or(0)
+            "uso" => c.uso = indicador(valor).unwrap_or(0),
+            "indicadores" => {
+                indicadores.clear();
+                for i in valor.split(',').filter_map(indicador) {
+                    if !indicadores.contains(&i) {
+                        indicadores.push(i);
+                    }
+                }
             }
             "ordem" => {
                 let mut ordem = modulos(valor);
@@ -142,6 +153,12 @@ fn ler(texto: &str) -> Option<Config> {
             }
         }
     }
+    // O formato antigo tinha apenas "uso". A ordem da lista define a prioridade.
+    if indicadores.is_empty() {
+        indicadores.push(c.uso);
+    }
+    c.uso = indicadores[0];
+    c.indicadores = indicadores;
     if fixados {
         let mut vistos = std::collections::HashSet::new();
         c.apps = lista
@@ -164,6 +181,12 @@ fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
             .iter()
             .all(|n| c.ordem.iter().any(|m| m.as_str() == *n))
         || c.ativos.iter().any(|m| !c.ordem.contains(m))
+        || c.indicadores.first() != Some(&c.uso)
+        || c.indicadores.len() > USOS.len()
+        || c.indicadores
+            .iter()
+            .enumerate()
+            .any(|(p, i)| *i >= USOS.len() || c.indicadores[..p].contains(i))
         || c.apps.len() > 8
         || !c.apps.iter().all(|s| executavel(s))
     {
@@ -171,10 +194,17 @@ fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
     }
     let tema = NOMES.get(c.tema).ok_or_else(invalido)?;
     let uso = USOS.get(c.uso).ok_or_else(invalido)?;
+    let indicadores = c
+        .indicadores
+        .iter()
+        .map(|&i| USOS[i])
+        .collect::<Vec<_>>()
+        .join(",");
     let mut linhas = vec![
         "configurado=1".to_owned(),
         format!("tema={tema}"),
         format!("uso={uso}"),
+        format!("indicadores={indicadores}"),
         format!("expandir_ao_apontar={}", u8::from(c.expandir_ao_apontar)),
         format!("ordem={}", c.ordem.join(",")),
         format!("ativos={}", c.ativos.join(",")),
@@ -192,6 +222,7 @@ fn escrever(c: &Config, antigo: &str) -> io::Result<String> {
                 "configurado"
                     | "tema"
                     | "uso"
+                    | "indicadores"
                     | "ordem"
                     | "ativos"
                     | "fixados"
@@ -243,6 +274,7 @@ mod testes {
         c.apps = vec![r"C:\Meus Apps\á=b.exe".into()];
         c.tema = 3;
         c.uso = 2;
+        c.indicadores = vec![2];
         assert!(!ler("configurado=1").unwrap().expandir_ao_apontar);
         c.expandir_ao_apontar = true;
         let texto = escrever(&c, antigo).unwrap();
@@ -251,6 +283,32 @@ mod testes {
         assert_eq!(escrever(&c, &texto).unwrap(), texto);
         c.apps.clear();
         assert_eq!(ler(&escrever(&c, &texto).unwrap()).unwrap(), c);
+    }
+    #[test]
+    fn indicadores_migram_e_preservam_ordem() {
+        for adicional in ["", "indicadores=,invalido"] {
+            let c = ler(&format!("configurado=1\nuso=RAM\n{adicional}")).unwrap();
+            assert_eq!(c.indicadores, vec![1]);
+            assert_eq!(c.uso, 1);
+        }
+        let antigo = "configurado=1\nindicadores=GPU, rede, CPU, GPU, X,disco,Codex,RAM\nuso=CPU";
+        let c = ler(antigo).unwrap();
+        assert_eq!(c.indicadores, vec![3, 4, 0, 5, 2, 1]);
+        assert_eq!(c.uso, 3);
+        let salvo = escrever(&c, antigo).unwrap();
+        assert_eq!(salvo.matches("indicadores=").count(), 1);
+        assert!(salvo.contains("uso=GPU"));
+        assert_eq!(ler(&salvo).unwrap(), c);
+    }
+    #[test]
+    fn rejeita_indicadores_invalidos() {
+        for indicadores in [vec![], vec![0, 0], vec![0, 6], vec![1]] {
+            let c = Config {
+                indicadores,
+                ..Config::default()
+            };
+            assert!(escrever(&c, "").is_err());
+        }
     }
     #[test]
     fn normaliza_listas() {
