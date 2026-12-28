@@ -13,7 +13,7 @@ windows-sys = { version = "0.59", features = [
 
 [dependencies.windows]
 version = "0.58"
-features = ["Data_Json", "Foundation", "Foundation_Collections", "Devices_Geolocation", "Devices_Bluetooth", "Devices_Radios", "Devices_Enumeration", "Media_Devices", "Networking_Connectivity", "UI_Notifications_Management", "ApplicationModel", "UI_Notifications", "Media_Control", "Storage_Streams", "Graphics_Imaging", "Win32_System_WinRT",
+features = ["Data_Json", "Foundation", "Foundation_Collections", "Security_Authorization_AppCapabilityAccess", "Devices_Bluetooth", "Devices_Radios", "Devices_Enumeration", "Media_Devices", "Networking_Connectivity", "UI_Notifications_Management", "ApplicationModel", "UI_Notifications", "Media_Control", "Storage_Streams", "Graphics_Imaging", "Win32_System_WinRT",
     "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging",
     "Foundation_Numerics", "Win32_Media_Audio_Endpoints", "Win32_System_Com"
