@@ -256,6 +256,13 @@ pub unsafe fn pintar(hwnd: HWND) {
         crate::painel::cancelar(hwnd);
         l = montar();
     }
+    let aviso = crate::hud::ativo() && l.base == 0. && !crate::painel::aberto();
+    if aviso {
+        l.base = 44.;
+        SetTimer(hwnd, 7, 16, None);
+    } else {
+        KillTimer(hwnd, 7);
+    }
     let h = compacta + (l.escala * l.base).round() as i32;
     let destino_tela = POINT {
         x: r.left,
@@ -290,7 +297,21 @@ pub unsafe fn pintar(hwnd: HWND) {
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
     if render::desenhar(dc, w, h, l.escala, |t| {
-        conteudo(t, &l, &faixa, valor, ram, agora)
+        conteudo(t, &l, &faixa, valor, ram, agora);
+        let acento = argb(tema::ATUAL.get().destaque);
+        if aviso {
+            crate::hud::desenhar(t, (w as f32 / l.escala - 166.) * 0.5, 0., acento);
+        }
+        if let Some((id, depois)) = crate::gestos::destino() {
+            if let Some(c) = l.itens.iter().find(|c| c.modulo == id) {
+                let x = if depois {
+                    c.x + c.largura + 3.
+                } else {
+                    c.x - 3.
+                };
+                t.caixa(x - 1., l.base + 6., 2., 24., 1., acento);
+            }
+        }
     })
     .is_ok()
     {
