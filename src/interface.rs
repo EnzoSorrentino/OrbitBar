@@ -30,24 +30,35 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
     for c in &l.itens {
         let x = c.x;
 
-        let expandindo = c.modulo == crate::painel::MODULO.get();
+        let expandindo = c.nivel > 0.;
+        let destaque = if c.modulo == Modulo::Midia {
+            crate::paleta::cor(faixa.capa.as_ref(), destaque)
+        } else {
+            destaque
+        };
+        let fundo = argb(cores.fundo) & 0xf5ffffff;
+        let fundo = if c.modulo == Modulo::Midia && faixa.capa.is_some() {
+            crate::paleta::fundo(fundo, destaque)
+        } else {
+            fundo
+        };
         let n = crate::config::atual().apps.len();
         let compacta = c.compacta;
-        let altura = if expandindo { l.base + 36. } else { 36. };
-        let y = if expandindo { 0. } else { l.base };
+        let altura = 36. + (layout::EXTRA * c.nivel * l.escala).round() / l.escala;
+        let y = l.base + 36. - altura;
         t.caixa(
             x,
             y,
             c.largura,
             altura,
-            18. + if expandindo { 6. * l.progresso } else { 0. },
-            argb(cores.fundo) & 0xf5ffffff,
+            18. + if expandindo { 6. * c.nivel } else { 0. },
+            fundo,
         );
-        if expandindo && l.progresso > 0.80 {
-            let fade = (l.progresso - 0.8) * 5.;
+        if expandindo && c.nivel > 0.94 {
+            let fade = (c.nivel - 0.94) / 0.06;
             t.grupo(
                 x + (c.largura - layout::PAINEL) * 0.5,
-                (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
+                y + (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
                 fade,
                 || match c.modulo {
                     Modulo::Apps => crate::apps::desenhar(t, destaque),
@@ -60,11 +71,7 @@ fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, 
                 },
             );
         }
-        let alfa = if expandindo {
-            1. - l.progresso * 3.
-        } else {
-            1.
-        };
+        let alfa = if expandindo { 1. - c.nivel * 3. } else { 1. };
         t.grupo(
             if expandindo {
                 (c.largura - compacta) * 0.5
