@@ -20,15 +20,7 @@ fn argb(bgr: u32) -> u32 {
     0xff000000 | (bgr.swap_bytes() >> 8)
 }
 
-fn quadro(
-    entrada: &animacao::Entrada,
-    t: &Tela,
-    l: &Layout,
-    faixa: &Faixa,
-    valor: Option<u32>,
-    ram: bool,
-    agora: SYSTEMTIME,
-) {
+fn quadro(entrada: &animacao::Entrada, t: &Tela, l: &Layout, faixa: &Faixa, agora: SYSTEMTIME) {
     let cores = tema::ATUAL.get();
     let branco = argb(cores.texto);
     let cinza = argb(cores.suave);
@@ -104,159 +96,116 @@ fn quadro(
                 },
                 l.base,
                 alfa,
-                || {
-                    match c.modulo {
-                        Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
-                        Modulo::Apps => {
-                            for k in 0..4 {
-                                t.caixa(
-                                    x + 14. + (k % 2) as f32 * 8.,
-                                    11. + (k / 2) as f32 * 8.,
-                                    6.5,
-                                    6.5,
-                                    1.,
-                                    0xff59b7ff,
-                                );
-                            }
-                            t.simbolo(x + 36., 0., 30., 36., "\u{e721}", 14., branco);
-                            t.caixa(x + 77., 11., 11., 10., 2., cinza);
-                            t.caixa(x + 73., 14., 12., 10., 2., branco);
-                            t.caixa(x + 74.4, 15.4, 9.2, 7.2, 1., argb(cores.fundo));
-                            if n > 0 {
-                                t.caixa(x + 103.5, 10., 1., 16., 0.5, 0x65aaaaae);
-                            }
-                            for i in 0..n {
-                                let centro = x + 127.5 + i as f32 * 31.;
-                                let lado = 21. + animacao::nivel(i) as f32 * 0.025;
-                                if let Some(p) = crate::icones::pixels(i) {
-                                    t.imagem(
-                                        centro - lado / 2.,
-                                        18. - lado / 2.,
-                                        lado,
-                                        &p,
-                                        32,
-                                        false,
-                                    );
-                                } else {
-                                    t.simbolo(centro - 12., 0., 24., 36., "\u{e71d}", 16., branco);
-                                }
-                            }
-                        }
-                        Modulo::Midia => {
-                            crate::painel::transicao(t, faixa, |faixa| {
-                                if let Some(p) = &faixa.capa {
-                                    t.imagem(x + 7., 6., 24., p, 192, true);
-                                } else {
-                                    t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
-                                }
-                                let limite = if faixa.artista.is_empty() {
-                                    166.
-                                } else {
-                                    161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
-                                };
-                                let largura = t.texto(
-                                    x + 38.,
-                                    0.,
-                                    limite,
-                                    36.,
-                                    if faixa.titulo.is_empty() {
-                                        &faixa.player
-                                    } else {
-                                        &faixa.titulo
-                                    },
-                                    12.,
-                                    true,
-                                    branco,
-                                );
-                                t.texto(
-                                    x + 44. + largura,
-                                    0.,
-                                    161. - largura,
-                                    36.,
-                                    &faixa.artista,
-                                    12.,
-                                    false,
-                                    cinza,
-                                );
-                            });
-                            if let Some(bandas) = crate::espectro::niveis() {
-                                for (i, grupo) in bandas.chunks(3).enumerate() {
-                                    let h = 2. + grupo.iter().copied().fold(0_f32, f32::max) * 15.;
-                                    t.caixa(
-                                        x + 209. + i as f32 * 3.4,
-                                        18. - h / 2.,
-                                        2.,
-                                        h,
-                                        1.,
-                                        destaque,
-                                    );
-                                }
-                            }
-                        }
-                        Modulo::Volume => crate::sistema::compacto(t, x, branco),
-                        Modulo::Notificacoes => crate::notificacoes::compacto(t, x, branco),
-                        Modulo::Uso => {
-                            if let Some(v) = valor {
-                                if crate::config::atual().uso == 2 {
-                                    t.texto(x + 9., 0., 26., 36., "</>", 12., true, branco);
-                                } else if ram {
-                                    // Módulo de memória com três chips e contatos.
-                                    t.caixa(x + 10., 13., 17., 9., 1.5, branco);
-                                    for k in 0..3 {
-                                        t.caixa(
-                                            x + 12. + k as f32 * 5.,
-                                            15.,
-                                            3.,
-                                            5.,
-                                            0.5,
-                                            argb(cores.fundo),
-                                        );
-                                    }
-                                    for k in 0..6 {
-                                        t.caixa(
-                                            x + 12. + k as f32 * 2.5,
-                                            22.,
-                                            1.3,
-                                            1.5,
-                                            0.,
-                                            branco,
-                                        );
-                                    }
-                                } else {
-                                    t.simbolo(x + 8., 0., 20., 36., "\u{e950}", 15., branco);
-                                }
-                                t.anel(x + 44., 18., 7., 1., 0xff49494c);
-                                t.anel(x + 44., 18., 7., v as f32 / 100., destaque);
-                                t.texto(x + 59., 0., 39., 36., &format!("{v}%"), 12., true, branco);
-                            }
-                        }
-                        Modulo::Relogio => {
-                            let (hora, data) = crate::relogio::compacto(
-                                agora.wHour,
-                                agora.wMinute,
-                                agora.wDayOfWeek,
-                                agora.wDay,
+                || match c.modulo {
+                    Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
+                    Modulo::Apps => {
+                        for k in 0..4 {
+                            t.caixa(
+                                x + 14. + (k % 2) as f32 * 8.,
+                                11. + (k / 2) as f32 * 8.,
+                                6.5,
+                                6.5,
+                                1.,
+                                0xff59b7ff,
                             );
-                            t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
-                            t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
-                            if let Some(n) = crate::notificacoes::total().filter(|n| *n > 0) {
-                                let texto = if n > 99 {
-                                    "99+".to_owned()
+                        }
+                        t.simbolo(x + 36., 0., 30., 36., "\u{e721}", 14., branco);
+                        t.caixa(x + 77., 11., 11., 10., 2., cinza);
+                        t.caixa(x + 73., 14., 12., 10., 2., branco);
+                        t.caixa(x + 74.4, 15.4, 9.2, 7.2, 1., argb(cores.fundo));
+                        if n > 0 {
+                            t.caixa(x + 103.5, 10., 1., 16., 0.5, 0x65aaaaae);
+                        }
+                        for i in 0..n {
+                            let centro = x + 127.5 + i as f32 * 31.;
+                            let lado = 21. + animacao::nivel(i) as f32 * 0.025;
+                            if let Some(p) = crate::icones::pixels(i) {
+                                t.imagem(centro - lado / 2., 18. - lado / 2., lado, &p, 32, false);
+                            } else {
+                                t.simbolo(centro - 12., 0., 24., 36., "\u{e71d}", 16., branco);
+                            }
+                        }
+                    }
+                    Modulo::Midia => {
+                        crate::painel::transicao(t, faixa, |faixa| {
+                            if let Some(p) = &faixa.capa {
+                                t.imagem(x + 7., 6., 24., p, 192, true);
+                            } else {
+                                t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
+                            }
+                            let limite = if faixa.artista.is_empty() {
+                                166.
+                            } else {
+                                161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
+                            };
+                            let largura = t.texto(
+                                x + 38.,
+                                0.,
+                                limite,
+                                36.,
+                                if faixa.titulo.is_empty() {
+                                    &faixa.player
                                 } else {
-                                    n.to_string()
-                                };
-                                t.caixa(x + 111., 8., 20., 20., 10., 0xff1674cb);
-                                t.texto(
-                                    x + 120.5 - t.largura(&texto, 9.) / 2.,
-                                    8.,
-                                    22.,
-                                    20.,
-                                    &texto,
-                                    9.,
-                                    true,
-                                    branco,
+                                    &faixa.titulo
+                                },
+                                12.,
+                                true,
+                                branco,
+                            );
+                            t.texto(
+                                x + 44. + largura,
+                                0.,
+                                161. - largura,
+                                36.,
+                                &faixa.artista,
+                                12.,
+                                false,
+                                cinza,
+                            );
+                        });
+                        if let Some(bandas) = crate::espectro::niveis() {
+                            for (i, grupo) in bandas.chunks(3).enumerate() {
+                                let h = 2. + grupo.iter().copied().fold(0_f32, f32::max) * 15.;
+                                t.caixa(
+                                    x + 209. + i as f32 * 3.4,
+                                    18. - h / 2.,
+                                    2.,
+                                    h,
+                                    1.,
+                                    destaque,
                                 );
                             }
+                        }
+                    }
+                    Modulo::Volume => crate::sistema::compacto(t, x, branco),
+                    Modulo::Notificacoes => crate::notificacoes::compacto(t, x, branco),
+                    Modulo::Uso => crate::indicador::compacto(t, x, branco, destaque),
+                    Modulo::Relogio => {
+                        let (hora, data) = crate::relogio::compacto(
+                            agora.wHour,
+                            agora.wMinute,
+                            agora.wDayOfWeek,
+                            agora.wDay,
+                        );
+                        t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
+                        t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
+                        if let Some(n) = crate::notificacoes::total().filter(|n| *n > 0) {
+                            let texto = if n > 99 {
+                                "99+".to_owned()
+                            } else {
+                                n.to_string()
+                            };
+                            t.caixa(x + 111., 8., 20., 20., 10., 0xff1674cb);
+                            t.texto(
+                                x + 120.5 - t.largura(&texto, 9.) / 2.,
+                                8.,
+                                22.,
+                                20.,
+                                &texto,
+                                9.,
+                                true,
+                                branco,
+                            );
                         }
                     }
                 },
@@ -265,8 +214,8 @@ fn quadro(
     }
 }
 #[cfg(test)]
-fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, agora: SYSTEMTIME) {
-    quadro(&Default::default(), t, l, faixa, valor, ram, agora);
+fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, agora: SYSTEMTIME) {
+    quadro(&Default::default(), t, l, faixa, agora);
 }
 pub unsafe fn pintar(hwnd: HWND) {
     let mut p: PAINTSTRUCT = std::mem::zeroed();
@@ -302,14 +251,13 @@ pub unsafe fn pintar(hwnd: HWND) {
         }
         ANIMANDO.set(ativo);
     }
-    let ram = cfg.uso == 1;
-    let valor = crate::indicador::valor();
+
     let montar = || {
         Layout::expandido(
             w,
             compacta,
             musica,
-            valor.is_some(),
+            crate::indicador::visivel(),
             crate::painel::NIVEL.get(),
         )
     };
@@ -367,7 +315,7 @@ pub unsafe fn pintar(hwnd: HWND) {
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
     if render::desenhar(dc, w, h, l.escala, |t| {
-        quadro(&entrada, t, &l, &faixa, valor, ram, agora);
+        quadro(&entrada, t, &l, &faixa, agora);
         let acento = argb(tema::ATUAL.get().destaque);
         if aviso {
             crate::hud::desenhar(t, (w as f32 / l.escala - 166.) * 0.5, 0., acento);
@@ -441,16 +389,13 @@ fn composicao_em_tres_escalas() {
                 let mut agora = std::mem::zeroed();
                 GetLocalTime(&mut agora);
                 crate::uso::atualizar();
-                let memoria = crate::uso::USO.get().1;
+                crate::indicador::atualizar();
                 let mut faixa = Faixa::default();
                 if musica {
                     faixa.titulo = "Teste de truncamento de um título muito extenso".into();
                     faixa.artista = "Teste de truncamento de artista".into();
                 }
-                render::desenhar(dc, w, h, l.escala, |t| {
-                    conteudo(t, &l, &faixa, memoria, true, agora)
-                })
-                .unwrap();
+                render::desenhar(dc, w, h, l.escala, |t| conteudo(t, &l, &faixa, agora)).unwrap();
                 GdiFlush();
                 let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (w * h) as usize);
                 let alfa = |x: f32, y: i32| pixels[(y * w + (x * l.escala) as i32) as usize] >> 24;
@@ -482,6 +427,7 @@ fn validar_paineis(midia: bool) {
     unsafe {
         let mut cfg = crate::config::Config::default();
         cfg.uso = 1;
+        cfg.indicadores = vec![1];
         if !midia {
             cfg.ativos.retain(|m| m != "Mídia");
         }
@@ -498,6 +444,7 @@ fn validar_paineis(midia: bool) {
         };
         crate::config::aplicar(cfg);
         crate::uso::atualizar();
+        crate::indicador::atualizar();
         let dc = CreateCompatibleDC(std::ptr::null_mut());
         assert!(!dc.is_null());
         let mut agora = std::mem::zeroed();
@@ -532,10 +479,7 @@ fn validar_paineis(midia: bool) {
                 let l = Layout::expandido(w, altura, midia, true, 1.);
                 let c = l.itens.iter().find(|c| c.modulo == modulo).unwrap();
                 assert_eq!(c.largura, layout::PAINEL);
-                render::desenhar(dc, w, h, l.escala, |t| {
-                    conteudo(t, &l, &faixa, crate::indicador::valor(), true, agora)
-                })
-                .unwrap();
+                render::desenhar(dc, w, h, l.escala, |t| conteudo(t, &l, &faixa, agora)).unwrap();
                 GdiFlush();
                 let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), (w * h) as usize);
                 let pixel = |x: f32, y: f32| {
