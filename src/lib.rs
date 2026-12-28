@@ -4,6 +4,8 @@ mod apps;
 mod config;
 mod configuracao;
 mod desktop;
+mod gestos;
+mod hud;
 mod icones;
 mod indicador;
 mod interface;
@@ -12,6 +14,7 @@ mod layout;
 mod midia;
 mod notificacoes;
 mod painel;
+mod paleta;
 mod relogio;
 mod render;
 mod sistema;
@@ -142,6 +145,7 @@ pub fn abrir(largura: i32, altura: i32) -> io::Result<()> {
         indicador::atualizar();
         notificacoes::atualizar();
         desktop::observar(janela);
+        SetTimer(janela, 5, 200, None);
         if SetTimer(janela, 1, 1000, None) == 0 {
             DestroyWindow(janela);
             UnregisterClassW(nome, instancia);
@@ -186,8 +190,31 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         }
         WM_DPICHANGED => posicionar(hwnd, tecla as u16 as u32),
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => posicionar(hwnd, GetDpiForWindow(hwnd)),
+        WM_TIMER if tecla == 5 => {
+            let antes = hud::ativo();
+            hud::atualizar(IsWindowVisible(hwnd) != 0 && !painel::aberto());
+            if antes || hud::ativo() {
+                InvalidateRect(hwnd, null_mut(), 0);
+            }
+        }
+        WM_TIMER if tecla == 6 => gestos::timer(hwnd),
+        WM_TIMER if tecla == 7 => {
+            if IsWindowVisible(hwnd) == 0 {
+                KillTimer(hwnd, 7);
+            } else {
+                InvalidateRect(hwnd, null_mut(), 0);
+            }
+        }
+        WM_SHOWWINDOW if tecla == 0 => {
+            gestos::cancelar(hwnd);
+            hud::atualizar(false);
+            painel::cancelar(hwnd);
+        }
         WM_TIMER if tecla == 4 => painel::atualizar(hwnd),
-        WM_KEYDOWN if tecla == 27 => painel::mudar(hwnd, false),
+        WM_KEYDOWN if tecla == 27 => {
+            gestos::cancelar(hwnd);
+            painel::mudar(hwnd, false);
+        }
         WM_ACTIVATE if tecla & 0xffff == 0 => painel::mudar(hwnd, false),
         WM_TIMER if tecla == 2 => animacao::atualizar(hwnd),
         WM_TIMER if tecla == 1 => {
@@ -208,7 +235,12 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_TIMER if tecla == 3 && IsWindowVisible(hwnd) != 0 => interface::batida(hwnd),
         WM_CONTEXTMENU => acoes::menu(hwnd),
         WM_PAINT => interface::pintar(hwnd),
-        WM_CAPTURECHANGED => painel::soltar(),
+        WM_CAPTURECHANGED => {
+            gestos::cancelar(hwnd);
+            painel::soltar();
+        }
+        WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | 0x02a3
+            if gestos::mouse(hwnd, msg, dados) => {}
         WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP if painel::mouse(hwnd, msg, dados) => {}
         WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
 
@@ -217,6 +249,10 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
             KillTimer(hwnd, 3);
+            for id in 5..=7 {
+                KillTimer(hwnd, id);
+            }
+            gestos::cancelar(hwnd);
             painel::cancelar(hwnd);
             PostQuitMessage(0);
         }
