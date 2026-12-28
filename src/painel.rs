@@ -188,6 +188,7 @@ unsafe fn selecionar(hwnd: HWND, f: &Faixa) {
         midia::enviar_para(f, Comando::Selecionar((opcao as usize).checked_sub(2)));
     }
 }
+thread_local! {static LETRA:Cell<bool>=const{Cell::new(false)};}
 pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
     t.caixa(151., 261., 42., 4., 2., 0xff727278);
     if let Some(capa) = &f.capa {
@@ -214,21 +215,50 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
         t.simbolo(133. + largura, 8., 16., 22., "\u{e70d}", 10., acento);
     }
     t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
-    t.texto(
-        118.,
-        41.,
-        206.,
-        30.,
-        if f.titulo.is_empty() {
-            "Sem título"
-        } else {
-            &f.titulo
-        },
-        19.,
-        true,
-        BRANCO,
-    );
-    t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
+    let linhas = crate::letras::linhas(f);
+    if linhas.is_some() {
+        t.texto(
+            255.,
+            8.,
+            43.,
+            22.,
+            "Letra",
+            12.,
+            true,
+            if LETRA.get() { acento } else { CINZA },
+        );
+    }
+    if let Some(linhas) = linhas.filter(|_| LETRA.get()) {
+        for (i, l) in linhas.iter().enumerate() {
+            let principal = i == 1;
+            t.texto(
+                118.,
+                33. + i as f32 * 23.,
+                205.,
+                23.,
+                l,
+                if principal { 15. } else { 12. },
+                principal,
+                if principal { BRANCO } else { CINZA },
+            );
+        }
+    } else {
+        t.texto(
+            118.,
+            41.,
+            206.,
+            30.,
+            if f.titulo.is_empty() {
+                "Sem título"
+            } else {
+                &f.titulo
+            },
+            19.,
+            true,
+            BRANCO,
+        );
+        t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
+    }
     if let (Some(atual), Some(total)) = (f.posicao, f.duracao) {
         let atual = if ARRASTE.get() == Some(Alvo::Busca) {
             total * PREVIA.get() as f64
@@ -256,6 +286,13 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
             false,
             CINZA,
         );
+    }
+    if let Some(bandas) = crate::espectro::niveis() {
+        let base = if f.posicao.is_some() { 134. } else { 112. };
+        for (i, v) in bandas.iter().enumerate() {
+            let h = 2. + 12. * v;
+            t.caixa(133. + i as f32 * 5., base - h / 2., 3., h, 1.5, acento);
+        }
     }
     let y = linha(f);
     if let Some(ativo) = f.aleatorio {
@@ -335,6 +372,7 @@ fn linha(f: &Faixa) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Alvo {
+    Letra,
     Aleatorio,
     Repetir,
     Player,
@@ -348,6 +386,9 @@ enum Alvo {
     Fechar,
 }
 fn alvo(x: f32, y: f32, f: &Faixa, som: bool) -> Alvo {
+    if (253.0..299.).contains(&x) && y < 36. && crate::letras::linhas(f).is_some() {
+        return Alvo::Letra;
+    }
     if (110.0..253.).contains(&x) && y < 36. && selecionavel(f) {
         return Alvo::Player;
     }
@@ -493,6 +534,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
         match alvo {
             Alvo::Aleatorio => midia::enviar_para(&f, Comando::Aleatorio),
             Alvo::Repetir => midia::enviar_para(&f, Comando::Repetir),
+            Alvo::Letra => LETRA.set(!LETRA.get()),
             Alvo::Player => selecionar(hwnd, &f),
             Alvo::Anterior => midia::enviar_para(&f, Comando::Anterior),
             Alvo::Alternar => midia::enviar_para(&f, Comando::Alternar),
