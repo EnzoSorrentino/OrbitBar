@@ -113,6 +113,17 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) {
     };
     if msg == WM_LBUTTONUP {
         if let Some(a) = alvo {
+            if a == Acao::Uso {
+                ATUAL.with_borrow(|l| {
+                    if let Some(c) = l
+                        .itens
+                        .iter()
+                        .find(|c| c.modulo == crate::layout::Modulo::Uso)
+                    {
+                        crate::indicador::apontar(dados as i16 as f32 / l.escala - c.x);
+                    }
+                });
+            }
             executar(hwnd, a);
         }
         return;
