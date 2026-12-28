@@ -155,8 +155,20 @@ fn quadro(
                             } else {
                                 161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
                             };
-                            let largura =
-                                t.texto(x + 38., 0., limite, 36., &faixa.titulo, 12., true, branco);
+                            let largura = t.texto(
+                                x + 38.,
+                                0.,
+                                limite,
+                                36.,
+                                if faixa.titulo.is_empty() {
+                                    &faixa.player
+                                } else {
+                                    &faixa.titulo
+                                },
+                                12.,
+                                true,
+                                branco,
+                            );
                             t.texto(
                                 x + 44. + largura,
                                 0.,
@@ -277,7 +289,8 @@ pub unsafe fn pintar(hwnd: HWND) {
     }
     let faixa = crate::midia::PLAYER.with(|p| p.ler());
     let cfg = crate::config::atual();
-    let musica = cfg.ativos.iter().any(|m| m == "Mídia") && !faixa.titulo.trim().is_empty();
+    let musica = cfg.ativos.iter().any(|m| m == "Mídia")
+        && (!faixa.titulo.trim().is_empty() || faixa.selecionado.is_some());
     let ativo = musica && (faixa.tocando || crate::painel::aberto());
     if ativo != ANIMANDO.get() {
         if ativo {
