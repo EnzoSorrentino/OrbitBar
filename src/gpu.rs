@@ -233,3 +233,100 @@ fn separa_placas_e_motores() {
         Some(37)
     );
 }
+
+use std::{
+    sync::{
+        mpsc::{sync_channel, SyncSender},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+struct Coleta {
+    adaptador: Adaptador,
+    contadores: Option<Contadores>,
+}
+impl Coleta {
+    fn ler(&mut self) -> Dados {
+        let a = &self.adaptador;
+        let (uso, usada) = self
+            .contadores
+            .as_mut()
+            .map(|c| c.ler(&a.chave))
+            .unwrap_or_default();
+        Dados {
+            nome: a.nome.clone(),
+            uso,
+            total: a.total,
+            usada,
+            temperatura: a.temperatura(),
+        }
+    }
+}
+struct Canal {
+    tx: SyncSender<()>,
+    ultima: Arc<Mutex<Option<(Instant, Dados)>>>,
+}
+impl Canal {
+    fn criar() -> Self {
+        let (tx, rx) = sync_channel(1);
+        let ultima = Arc::new(Mutex::new(None));
+        let destino = ultima.clone();
+        let _ = std::thread::Builder::new()
+            .name("gpu".into())
+            .spawn(move || {
+                let mut estado = None;
+                let mut tentativa = None;
+                let mut anterior = None;
+                while rx.recv().is_ok() {
+                    let agora = Instant::now();
+                    let retomou =
+                        anterior.is_some_and(|t| agora.duration_since(t) > Duration::from_secs(3));
+                    if retomou
+                        || tentativa
+                            .is_none_or(|t| agora.duration_since(t) >= Duration::from_secs(30))
+                    {
+                        // Mantém as duas amostras do PDH se o adaptador não mudou.
+                        let novo = Adaptador::principal();
+                        if retomou
+                            || novo.as_ref().map(|a| &a.chave)
+                                != estado.as_ref().map(|c: &Coleta| &c.adaptador.chave)
+                        {
+                            estado = novo.map(|adaptador| Coleta {
+                                adaptador,
+                                contadores: Contadores::abrir(),
+                            });
+                        }
+                        tentativa = Some(agora);
+                    }
+                    anterior = Some(agora);
+                    let amostra = estado.as_mut().map(|c| (agora, c.ler()));
+                    if let Ok(mut dados) = destino.lock() {
+                        *dados = amostra;
+                    }
+                }
+            });
+        Self { tx, ultima }
+    }
+}
+thread_local! {static CANAL:Canal=Canal::criar();}
+pub fn atualizar() {
+    CANAL.with(|c| {
+        let _ = c.tx.try_send(());
+    });
+}
+pub fn dados() -> Option<Dados> {
+    CANAL.with(|c| {
+        let ultima = c.ultima.lock().ok()?;
+        let (quando, amostra) = ultima.as_ref()?;
+        (quando.elapsed() < Duration::from_secs(3)).then(|| amostra.clone())
+    })
+}
+#[test]
+#[ignore = "diagnóstico local do driver de vídeo e dos contadores Windows"]
+fn diagnostico_gpu() {
+    for _ in 0..4 {
+        atualizar();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("GPU: {:?}", dados());
+    }
+}
