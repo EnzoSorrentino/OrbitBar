@@ -48,3 +48,9 @@ Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
 ## Publicação v0.4.0
 - Etapa 5 aprovada visualmente. Publicação autorizada com o histórico integral das cinco etapas.
 - Versão portátil Windows x64. Formatação, compilação de desenvolvimento, 34 testes e compilação otimizada aprovados na versão 0.4.0. MSIX opcional ainda sem validação de instalação.
+
+## v0.5.0-alpha.1 · Dynamic Island 2.0
+- Prévia local da primeira etapa. A mola amortecida leva 300 ms. A troca interpola o painel anterior e o próximo na mesma janela. Módulos que entram e saem animam a posição das demais cápsulas.
+- Com a barra recolhida, arraste uma cápsula além do centro de outra e solte na marca. O INI preserva a ordem. Configurar → Expandir ao passar o mouse é opcional e começa desligado. A prévia abre após cerca de 420 ms e não dispara sobre os atalhos individuais.
+- A capa fornece o tom de destaque da música. Sem capa, vale o tema. Volume, mudo e brilho usam dados reais com aviso de 1,5 s no desktop, sem painel aberto. Brilho depende de DDC/CI no monitor principal.
+- cargo fmt --check, cargo build --locked, cargo test --locked (44 aprovados) e cargo build --release --locked, em modo offline. Teste de troca em 100%, 125% e 150%. Encerradas cinco cópias antigas de teste e iniciada uma prévia local com o INI existente. Pendente validação visual das interações e dos avisos no hardware do usuário. Aguardar aprovação antes da próxima etapa.
