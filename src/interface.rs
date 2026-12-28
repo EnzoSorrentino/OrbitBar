@@ -11,11 +11,9 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 thread_local! {
-    static BATIDA:Cell<u32>=const{Cell::new(0)};
     static ANIMANDO:Cell<bool>=const{Cell::new(false)};
 }
 pub unsafe fn batida(hwnd: HWND) {
-    BATIDA.set(BATIDA.get().wrapping_add(1));
     InvalidateRect(hwnd, std::ptr::null(), 0);
 }
 fn argb(bgr: u32) -> u32 {
@@ -179,23 +177,18 @@ fn quadro(
                                 false,
                                 cinza,
                             );
-                            // Indicador de reprodução, não uma medição de frequências.
-                            for k in 0..5 {
-                                let fase = (BATIDA.get() % 360) as f32 * std::f32::consts::PI / 9.
-                                    + k as f32 * 1.7;
-                                let h = if faixa.tocando {
-                                    4. + fase.sin().abs() * [5., 10., 7., 9., 4.][k]
-                                } else {
-                                    3.
-                                };
-                                t.caixa(
-                                    x + 211. + k as f32 * 3.6,
-                                    18. - h / 2.,
-                                    2.,
-                                    h,
-                                    1.,
-                                    destaque,
-                                );
+                            if let Some(bandas) = crate::espectro::niveis() {
+                                for (i, grupo) in bandas.chunks(3).enumerate() {
+                                    let h = 2. + grupo.iter().copied().fold(0_f32, f32::max) * 15.;
+                                    t.caixa(
+                                        x + 209. + i as f32 * 3.4,
+                                        18. - h / 2.,
+                                        2.,
+                                        h,
+                                        1.,
+                                        destaque,
+                                    );
+                                }
                             }
                         }
                         Modulo::Volume => crate::sistema::compacto(t, x, branco),
@@ -291,10 +284,12 @@ pub unsafe fn pintar(hwnd: HWND) {
     let cfg = crate::config::atual();
     let musica = cfg.ativos.iter().any(|m| m == "Mídia")
         && (!faixa.titulo.trim().is_empty() || faixa.selecionado.is_some());
-    let ativo = musica && (faixa.tocando || crate::painel::aberto());
+    let visivel = IsWindowVisible(hwnd) != 0;
+    crate::espectro::atualizar(visivel && musica && faixa.tocando);
+    let ativo = visivel && musica && (faixa.tocando || crate::painel::aberto());
     if ativo != ANIMANDO.get() {
         if ativo {
-            SetTimer(hwnd, 3, 75, None);
+            SetTimer(hwnd, 3, 33, None);
         } else {
             KillTimer(hwnd, 3);
         }
