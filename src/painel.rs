@@ -152,6 +152,42 @@ fn trilho(t: &Tela, x: f32, y: f32, w: f32, v: f32, cor: u32, interativo: bool) 
     }
 }
 
+fn selecionavel(f: &Faixa) -> bool {
+    f.players.len() > 1 || f.selecionado.is_some()
+}
+unsafe fn selecionar(hwnd: HWND, f: &Faixa) {
+    let menu = CreatePopupMenu();
+    if menu.is_null() {
+        return;
+    }
+    for (i, nome) in std::iter::once("Automático")
+        .chain(f.players.iter().map(String::as_str))
+        .enumerate()
+    {
+        let texto: Vec<u16> = nome.replace('&', "&&").encode_utf16().chain([0]).collect();
+        let marca = if i.checked_sub(1) == f.selecionado {
+            MF_CHECKED
+        } else {
+            MF_UNCHECKED
+        };
+        AppendMenuW(menu, MF_STRING | marca, i + 1, texto.as_ptr());
+    }
+    let mut p = std::mem::zeroed();
+    GetCursorPos(&mut p);
+    let opcao = TrackPopupMenu(
+        menu,
+        TPM_RETURNCMD | TPM_BOTTOMALIGN,
+        p.x,
+        p.y,
+        0,
+        hwnd,
+        std::ptr::null(),
+    );
+    DestroyMenu(menu);
+    if opcao > 0 {
+        midia::enviar_para(f, Comando::Selecionar((opcao as usize).checked_sub(2)));
+    }
+}
 pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
     t.caixa(151., 261., 42., 4., 2., 0xff727278);
     if let Some(capa) = &f.capa {
@@ -160,18 +196,38 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
         t.caixa(20., 18., 82., 82., 12., 0xff242429);
         t.simbolo(20., 18., 82., 82., "\u{e8d6}", 30., CINZA);
     }
+    let fonte = if f.player.is_empty() {
+        "Mídia"
+    } else {
+        f.player.as_str()
+    };
+    t.caixa(
+        118.,
+        16.,
+        6.,
+        6.,
+        3.,
+        if f.tocando { acento } else { CINZA },
+    );
+    let largura = t.texto(130., 8., 103., 22., fonte, 12., true, acento);
+    if selecionavel(f) {
+        t.simbolo(133. + largura, 8., 16., 22., "\u{e70d}", 10., acento);
+    }
+    t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
     t.texto(
         118.,
-        20.,
-        164.,
-        17.,
-        if f.tocando { "REPRODUZINDO" } else { "AGORA" },
-        10.,
+        41.,
+        206.,
+        30.,
+        if f.titulo.is_empty() {
+            "Sem título"
+        } else {
+            &f.titulo
+        },
+        19.,
         true,
-        acento,
+        BRANCO,
     );
-    t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
-    t.texto(118., 41., 206., 30., &f.titulo, 19., true, BRANCO);
     t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
     if let (Some(atual), Some(total)) = (f.posicao, f.duracao) {
         let atual = if ARRASTE.get() == Some(Alvo::Busca) {
@@ -251,6 +307,7 @@ fn linha(f: &Faixa) -> f32 {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Alvo {
+    Player,
     Anterior,
     Alternar,
     Proxima,
@@ -261,6 +318,9 @@ enum Alvo {
     Fechar,
 }
 fn alvo(x: f32, y: f32, f: &Faixa, som: bool) -> Alvo {
+    if (110.0..253.).contains(&x) && y < 36. && selecionavel(f) {
+        return Alvo::Player;
+    }
     if (y - linha(f)).abs() <= 23. {
         if (x - 109.).abs() < 22. && f.anterior {
             return Alvo::Anterior;
@@ -395,10 +455,11 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
             ReleaseCapture();
         }
         match alvo {
-            Alvo::Anterior => midia::enviar(Comando::Anterior),
-            Alvo::Alternar => midia::enviar(Comando::Alternar),
-            Alvo::Proxima => midia::enviar(Comando::Proxima),
-            Alvo::Busca => midia::enviar(Comando::Buscar(fracao(x, 22., 300.) as f64)),
+            Alvo::Player => selecionar(hwnd, &f),
+            Alvo::Anterior => midia::enviar_para(&f, Comando::Anterior),
+            Alvo::Alternar => midia::enviar_para(&f, Comando::Alternar),
+            Alvo::Proxima => midia::enviar_para(&f, Comando::Proxima),
+            Alvo::Busca => midia::enviar_para(&f, Comando::Buscar(fracao(x, 22., 300.) as f64)),
             Alvo::Menos => volume::ajustar(-0.02),
             Alvo::Mais => volume::ajustar(0.02),
             Alvo::Volume => {}
