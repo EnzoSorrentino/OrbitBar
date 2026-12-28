@@ -582,16 +582,20 @@ pub fn desenhar(t: &Tela, acento: u32) {
         t.caixa(151., 262., 42., 4., 2., 0xff727278);
     });
 }
-pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32) {
-    if (9.0..43.).contains(&y) && (17.0..293.).contains(&x) {
-        let ids = ATUAL.with_borrow(disponiveis);
-        if let Some(i) = ids.get(((x - 17.) / (276. / ids.len() as f32).min(68.)) as usize) {
-            ABA.set(*i);
-            windows_sys::Win32::Graphics::Gdi::InvalidateRect(hwnd, std::ptr::null(), 0);
-            return;
-        }
+fn selecionar_aba(x: f32) -> bool {
+    let ids = ATUAL.with_borrow(disponiveis);
+    if let Some(i) = ids.get(((x - 17.) / (276. / ids.len() as f32).min(68.)) as usize) {
+        ABA.set(*i);
+        return true;
     }
-    crate::painel::mudar(hwnd, false);
+    false
+}
+pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32) {
+    if (9.0..43.).contains(&y) && (17.0..293.).contains(&x) && selecionar_aba(x) {
+        windows_sys::Win32::Graphics::Gdi::InvalidateRect(hwnd, std::ptr::null(), 0);
+    } else {
+        crate::painel::mudar(hwnd, false);
+    }
 }
 #[test]
 fn taxas_em_unidades_decimais() {
@@ -623,4 +627,65 @@ fn clique_respeita_ordem_e_fontes_ausentes() {
     ATUAL.replace(Default::default());
     config::aplicar(Default::default());
     ABA.set(0);
+}
+#[test]
+#[ignore = "Exercita os contadores e o Direct2D deste computador"]
+fn diagnostico_dos_paineis() {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    let cfg = config::Config {
+        indicadores: vec![0, 1, 3, 4, 5],
+        ..Default::default()
+    };
+    config::aplicar(cfg);
+    for _ in 0..4 {
+        uso::atualizar();
+        atualizar();
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    let ids = ATUAL.with_borrow(disponiveis);
+    println!(
+        "Abas com dados reais: {:?}",
+        ids.iter().map(|i| config::USOS[*i]).collect::<Vec<_>>()
+    );
+    assert!(ids.contains(&1));
+    unsafe {
+        let dc = CreateCompatibleDC(std::ptr::null_mut());
+        assert!(!dc.is_null());
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = 516;
+        info.bmiHeader.biHeight = -423;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let mut bits = std::ptr::null_mut();
+        let bmp = CreateDIBSection(
+            dc,
+            &info,
+            DIB_RGB_COLORS,
+            &mut bits,
+            std::ptr::null_mut(),
+            0,
+        );
+        assert!(!bmp.is_null());
+        let antigo = SelectObject(dc, bmp);
+        for (pos, &id) in ids.iter().enumerate() {
+            let x = 17. + (pos as f32 + 0.5) * (276. / ids.len() as f32).min(68.);
+            selecionar_aba(x);
+            assert_eq!(ABA.get(), id);
+            for escala in [1., 1.25, 1.5] {
+                crate::render::desenhar(dc, 516, 423, escala, |t| desenhar(t, 0xff76edca)).unwrap();
+                GdiFlush();
+                let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), 516 * 423);
+                assert!(
+                    pixels[(89. * escala) as usize * 516..(147. * escala) as usize * 516]
+                        .iter()
+                        .any(|p| p >> 24 > 180)
+                );
+            }
+        }
+        SelectObject(dc, antigo);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+    }
+    config::aplicar(Default::default());
 }
