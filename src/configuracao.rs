@@ -1,6 +1,6 @@
 //! Preferências locais. O rascunho só é devolvido ao confirmar.
 use crate::{
-    config::Config,
+    config::{Config, USOS},
     render::{self, Tela},
     tema,
 };
@@ -84,7 +84,18 @@ impl Editor {
                 }
             }
             Tema(i) => d.tema = i,
-            Uso(i) => d.uso = i,
+            Uso(i) => {
+                if let Some(pos) = d.indicadores.iter().position(|&n| n == i) {
+                    if d.indicadores.len() == 1 {
+                        self.aviso = Some("Escolha outro indicador antes de remover o último.");
+                        return;
+                    }
+                    d.indicadores.remove(pos);
+                } else {
+                    d.indicadores.push(i);
+                }
+                d.uso = d.indicadores[0];
+            }
             Salvar => self.salvo = true,
             Cancelar => {}
         }
@@ -311,22 +322,60 @@ impl Editor {
             }
             botao(743., y, 29., 26., Excluir(i), "\u{e711}", false);
         }
-        t.caixa(28., 412., 764., 104., 18., CARD);
-        t.texto(48., 421., 180., 32., "Tema", 15., true, BRANCO);
+        t.caixa(28., 412., 362., 104., 18., CARD);
+        t.texto(46., 418., 180., 27., "Tema", 15., true, BRANCO);
+        t.texto(
+            46.,
+            442.,
+            320.,
+            20.,
+            "Escolha uma paleta para as cápsulas.",
+            13.,
+            false,
+            CINZA,
+        );
         for (i, n) in tema::NOMES.iter().enumerate() {
             botao(
-                48. + i as f32 * 84.,
-                462.,
-                78.,
+                44. + i as f32 * 67.,
+                468.,
+                62.,
                 34.,
                 Tema(i),
                 n,
                 d.tema == i,
             );
         }
-        t.texto(500., 421., 240., 32., "Indicador de uso", 15., true, BRANCO);
-        for (i, n) in ["CPU", "RAM", "Codex"].iter().enumerate() {
-            botao(500. + i as f32 * 92., 462., 86., 34., Uso(i), n, d.uso == i);
+        t.caixa(406., 412., 386., 104., 18., CARD);
+        t.texto(
+            424.,
+            418.,
+            250.,
+            27.,
+            "Indicadores de uso",
+            15.,
+            true,
+            BRANCO,
+        );
+        t.texto(
+            424.,
+            442.,
+            352.,
+            20.,
+            "Selecione um ou mais na ordem de exibição.",
+            13.,
+            false,
+            CINZA,
+        );
+        for (i, n) in USOS.iter().enumerate() {
+            botao(
+                422. + i as f32 * 60.,
+                468.,
+                54.,
+                34.,
+                Uso(i),
+                n,
+                d.indicadores.contains(&i),
+            );
         }
         t.texto(
             28.,
@@ -349,6 +398,26 @@ impl Editor {
                 .push(Alvo(44., 149. + 40. * i as f32, 234., 33., Alternar(i)));
         }
     }
+}
+#[test]
+fn indicadores_no_rascunho_respeitam_ordem_e_minimo() {
+    let mut e = Editor {
+        dados: Config::default(),
+        alvos: vec![],
+        foco: None,
+        salvo: false,
+        escala: 1.,
+        aviso: None,
+    };
+    e.alterar(Acao::Uso(0), None);
+    assert!(e.aviso.is_some());
+    assert_eq!(e.dados.indicadores, vec![0]);
+    for i in [4, 1, 0, 5, 2, 3, 0] {
+        e.alterar(Acao::Uso(i), None);
+    }
+    assert!(e.aviso.is_none());
+    assert_eq!(e.dados.indicadores, vec![4, 1, 5, 2, 3, 0]);
+    assert_eq!(e.dados.uso, 4);
 }
 unsafe extern "system" fn evento(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
