@@ -22,192 +22,241 @@ fn argb(bgr: u32) -> u32 {
     0xff000000 | (bgr.swap_bytes() >> 8)
 }
 
-fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, agora: SYSTEMTIME) {
+fn quadro(
+    entrada: &animacao::Entrada,
+    t: &Tela,
+    l: &Layout,
+    faixa: &Faixa,
+    valor: Option<u32>,
+    ram: bool,
+    agora: SYSTEMTIME,
+) {
     let cores = tema::ATUAL.get();
     let branco = argb(cores.texto);
     let cinza = argb(cores.suave);
     let destaque = argb(cores.destaque);
+    let saida = (1. - entrada.fase * 3.).max(0.);
+    for &(centro, largura) in &entrada.saindo {
+        let altura = 36. * saida;
+        t.grupo(0., l.base, saida, || {
+            t.caixa(
+                centro - largura * saida / 2.,
+                36. - altura,
+                largura * saida,
+                altura,
+                altura / 2.,
+                argb(cores.fundo) & 0xf5ffffff,
+            )
+        });
+    }
     for c in &l.itens {
         let x = c.x;
-
-        let expandindo = c.nivel > 0.;
-        let destaque = if c.modulo == Modulo::Midia {
-            crate::paleta::cor(faixa.capa.as_ref(), destaque)
-        } else {
-            destaque
-        };
-        let fundo = argb(cores.fundo) & 0xf5ffffff;
-        let fundo = if c.modulo == Modulo::Midia && faixa.capa.is_some() {
-            crate::paleta::fundo(fundo, destaque)
-        } else {
-            fundo
-        };
-        let n = crate::config::atual().apps.len();
-        let compacta = c.compacta;
-        let altura = 36. + (layout::EXTRA * c.nivel * l.escala).round() / l.escala;
-        let y = l.base + 36. - altura;
-        t.caixa(
-            x,
-            y,
-            c.largura,
-            altura,
-            18. + if expandindo { 6. * c.nivel } else { 0. },
-            fundo,
-        );
-        if expandindo && c.nivel > 0.94 {
-            let fade = (c.nivel - 0.94) / 0.06;
+        let opacidade = entrada.alfa(c.modulo);
+        t.grupo(0., 8. * (1. - opacidade), opacidade, || {
+            let expandindo = c.nivel > 0.;
+            let destaque = if c.modulo == Modulo::Midia {
+                crate::paleta::cor(faixa.capa.as_ref(), destaque)
+            } else {
+                destaque
+            };
+            let fundo = argb(cores.fundo) & 0xf5ffffff;
+            let fundo = if c.modulo == Modulo::Midia && faixa.capa.is_some() {
+                crate::paleta::fundo(fundo, destaque)
+            } else {
+                fundo
+            };
+            let n = crate::config::atual().apps.len();
+            let compacta = c.compacta;
+            let altura = 36. + (layout::EXTRA * c.nivel * l.escala).round() / l.escala;
+            let y = l.base + 36. - altura;
+            t.caixa(
+                x,
+                y,
+                c.largura,
+                altura,
+                18. + if expandindo { 6. * c.nivel } else { 0. },
+                fundo,
+            );
+            if expandindo && c.nivel > 0.94 {
+                let fade = (c.nivel - 0.94) / 0.06;
+                t.grupo(
+                    x + (c.largura - layout::PAINEL) * 0.5,
+                    y + (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
+                    fade,
+                    || match c.modulo {
+                        Modulo::Apps => crate::apps::desenhar(t, destaque),
+                        Modulo::Relogio => crate::relogio::desenhar(t, destaque),
+                        Modulo::Uso => crate::indicador::desenhar(t, destaque),
+                        Modulo::Volume => crate::sistema::desenhar(t, destaque),
+                        Modulo::Notificacoes => crate::notificacoes::desenhar(t, destaque),
+                        Modulo::Midia => crate::painel::desenhar(t, faixa, destaque),
+                        Modulo::Configurar => {}
+                    },
+                );
+            }
+            let alfa = if expandindo { 1. - c.nivel * 3. } else { 1. };
             t.grupo(
-                x + (c.largura - layout::PAINEL) * 0.5,
-                y + (altura - (layout::ALTURA + layout::EXTRA)) * 0.5,
-                fade,
-                || match c.modulo {
-                    Modulo::Apps => crate::apps::desenhar(t, destaque),
-                    Modulo::Relogio => crate::relogio::desenhar(t, destaque),
-                    Modulo::Uso => crate::indicador::desenhar(t, destaque),
-                    Modulo::Volume => crate::sistema::desenhar(t, destaque),
-                    Modulo::Notificacoes => crate::notificacoes::desenhar(t, destaque),
-                    Modulo::Midia => crate::painel::desenhar(t, faixa, destaque),
-                    Modulo::Configurar => {}
+                if expandindo {
+                    (c.largura - compacta) * 0.5
+                } else {
+                    0.
+                },
+                l.base,
+                alfa,
+                || {
+                    match c.modulo {
+                        Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
+                        Modulo::Apps => {
+                            for k in 0..4 {
+                                t.caixa(
+                                    x + 14. + (k % 2) as f32 * 8.,
+                                    11. + (k / 2) as f32 * 8.,
+                                    6.5,
+                                    6.5,
+                                    1.,
+                                    0xff59b7ff,
+                                );
+                            }
+                            t.simbolo(x + 36., 0., 30., 36., "\u{e721}", 14., branco);
+                            t.caixa(x + 77., 11., 11., 10., 2., cinza);
+                            t.caixa(x + 73., 14., 12., 10., 2., branco);
+                            t.caixa(x + 74.4, 15.4, 9.2, 7.2, 1., argb(cores.fundo));
+                            if n > 0 {
+                                t.caixa(x + 103.5, 10., 1., 16., 0.5, 0x65aaaaae);
+                            }
+                            for i in 0..n {
+                                let centro = x + 127.5 + i as f32 * 31.;
+                                let lado = 21. + animacao::nivel(i) as f32 * 0.025;
+                                if let Some(p) = crate::icones::pixels(i) {
+                                    t.imagem(
+                                        centro - lado / 2.,
+                                        18. - lado / 2.,
+                                        lado,
+                                        &p,
+                                        32,
+                                        false,
+                                    );
+                                } else {
+                                    t.simbolo(centro - 12., 0., 24., 36., "\u{e71d}", 16., branco);
+                                }
+                            }
+                        }
+                        Modulo::Midia => {
+                            if let Some(p) = &faixa.capa {
+                                t.imagem(x + 7., 6., 24., p, 192, true);
+                            } else {
+                                t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
+                            }
+                            let limite = if faixa.artista.is_empty() {
+                                166.
+                            } else {
+                                161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
+                            };
+                            let largura =
+                                t.texto(x + 38., 0., limite, 36., &faixa.titulo, 12., true, branco);
+                            t.texto(
+                                x + 44. + largura,
+                                0.,
+                                161. - largura,
+                                36.,
+                                &faixa.artista,
+                                12.,
+                                false,
+                                cinza,
+                            );
+                            // Indicador de reprodução, não uma medição de frequências.
+                            for k in 0..5 {
+                                let fase = (BATIDA.get() % 360) as f32 * std::f32::consts::PI / 9.
+                                    + k as f32 * 1.7;
+                                let h = if faixa.tocando {
+                                    4. + fase.sin().abs() * [5., 10., 7., 9., 4.][k]
+                                } else {
+                                    3.
+                                };
+                                t.caixa(
+                                    x + 211. + k as f32 * 3.6,
+                                    18. - h / 2.,
+                                    2.,
+                                    h,
+                                    1.,
+                                    destaque,
+                                );
+                            }
+                        }
+                        Modulo::Volume => crate::sistema::compacto(t, x, branco),
+                        Modulo::Notificacoes => crate::notificacoes::compacto(t, x, branco),
+                        Modulo::Uso => {
+                            if let Some(v) = valor {
+                                if crate::config::atual().uso == 2 {
+                                    t.texto(x + 9., 0., 26., 36., "</>", 12., true, branco);
+                                } else if ram {
+                                    // Módulo de memória com três chips e contatos.
+                                    t.caixa(x + 10., 13., 17., 9., 1.5, branco);
+                                    for k in 0..3 {
+                                        t.caixa(
+                                            x + 12. + k as f32 * 5.,
+                                            15.,
+                                            3.,
+                                            5.,
+                                            0.5,
+                                            argb(cores.fundo),
+                                        );
+                                    }
+                                    for k in 0..6 {
+                                        t.caixa(
+                                            x + 12. + k as f32 * 2.5,
+                                            22.,
+                                            1.3,
+                                            1.5,
+                                            0.,
+                                            branco,
+                                        );
+                                    }
+                                } else {
+                                    t.simbolo(x + 8., 0., 20., 36., "\u{e950}", 15., branco);
+                                }
+                                t.anel(x + 44., 18., 7., 1., 0xff49494c);
+                                t.anel(x + 44., 18., 7., v as f32 / 100., destaque);
+                                t.texto(x + 59., 0., 39., 36., &format!("{v}%"), 12., true, branco);
+                            }
+                        }
+                        Modulo::Relogio => {
+                            let (hora, data) = crate::relogio::compacto(
+                                agora.wHour,
+                                agora.wMinute,
+                                agora.wDayOfWeek,
+                                agora.wDay,
+                            );
+                            t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
+                            t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
+                            if let Some(n) = crate::notificacoes::total().filter(|n| *n > 0) {
+                                let texto = if n > 99 {
+                                    "99+".to_owned()
+                                } else {
+                                    n.to_string()
+                                };
+                                t.caixa(x + 111., 8., 20., 20., 10., 0xff1674cb);
+                                t.texto(
+                                    x + 120.5 - t.largura(&texto, 9.) / 2.,
+                                    8.,
+                                    22.,
+                                    20.,
+                                    &texto,
+                                    9.,
+                                    true,
+                                    branco,
+                                );
+                            }
+                        }
+                    }
                 },
             );
-        }
-        let alfa = if expandindo { 1. - c.nivel * 3. } else { 1. };
-        t.grupo(
-            if expandindo {
-                (c.largura - compacta) * 0.5
-            } else {
-                0.
-            },
-            l.base,
-            alfa,
-            || {
-                match c.modulo {
-                    Modulo::Configurar => t.simbolo(x, 0., 36., 36., "\u{e713}", 16., branco),
-                    Modulo::Apps => {
-                        for k in 0..4 {
-                            t.caixa(
-                                x + 14. + (k % 2) as f32 * 8.,
-                                11. + (k / 2) as f32 * 8.,
-                                6.5,
-                                6.5,
-                                1.,
-                                0xff59b7ff,
-                            );
-                        }
-                        t.simbolo(x + 36., 0., 30., 36., "\u{e721}", 14., branco);
-                        t.caixa(x + 77., 11., 11., 10., 2., cinza);
-                        t.caixa(x + 73., 14., 12., 10., 2., branco);
-                        t.caixa(x + 74.4, 15.4, 9.2, 7.2, 1., argb(cores.fundo));
-                        if n > 0 {
-                            t.caixa(x + 103.5, 10., 1., 16., 0.5, 0x65aaaaae);
-                        }
-                        for i in 0..n {
-                            let centro = x + 127.5 + i as f32 * 31.;
-                            let lado = 21. + animacao::nivel(i) as f32 * 0.025;
-                            if let Some(p) = crate::icones::pixels(i) {
-                                t.imagem(centro - lado / 2., 18. - lado / 2., lado, &p, 32, false);
-                            } else {
-                                t.simbolo(centro - 12., 0., 24., 36., "\u{e71d}", 16., branco);
-                            }
-                        }
-                    }
-                    Modulo::Midia => {
-                        if let Some(p) = &faixa.capa {
-                            t.imagem(x + 7., 6., 24., p, 192, true);
-                        } else {
-                            t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
-                        }
-                        let limite = if faixa.artista.is_empty() {
-                            166.
-                        } else {
-                            161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
-                        };
-                        let largura =
-                            t.texto(x + 38., 0., limite, 36., &faixa.titulo, 12., true, branco);
-                        t.texto(
-                            x + 44. + largura,
-                            0.,
-                            161. - largura,
-                            36.,
-                            &faixa.artista,
-                            12.,
-                            false,
-                            cinza,
-                        );
-                        // Indicador de reprodução, não uma medição de frequências.
-                        for k in 0..5 {
-                            let fase = (BATIDA.get() % 360) as f32 * std::f32::consts::PI / 9.
-                                + k as f32 * 1.7;
-                            let h = if faixa.tocando {
-                                4. + fase.sin().abs() * [5., 10., 7., 9., 4.][k]
-                            } else {
-                                3.
-                            };
-                            t.caixa(x + 211. + k as f32 * 3.6, 18. - h / 2., 2., h, 1., destaque);
-                        }
-                    }
-                    Modulo::Volume => crate::sistema::compacto(t, x, branco),
-                    Modulo::Notificacoes => crate::notificacoes::compacto(t, x, branco),
-                    Modulo::Uso => {
-                        if let Some(v) = valor {
-                            if crate::config::atual().uso == 2 {
-                                t.texto(x + 9., 0., 26., 36., "</>", 12., true, branco);
-                            } else if ram {
-                                // Módulo de memória com três chips e contatos.
-                                t.caixa(x + 10., 13., 17., 9., 1.5, branco);
-                                for k in 0..3 {
-                                    t.caixa(
-                                        x + 12. + k as f32 * 5.,
-                                        15.,
-                                        3.,
-                                        5.,
-                                        0.5,
-                                        argb(cores.fundo),
-                                    );
-                                }
-                                for k in 0..6 {
-                                    t.caixa(x + 12. + k as f32 * 2.5, 22., 1.3, 1.5, 0., branco);
-                                }
-                            } else {
-                                t.simbolo(x + 8., 0., 20., 36., "\u{e950}", 15., branco);
-                            }
-                            t.anel(x + 44., 18., 7., 1., 0xff49494c);
-                            t.anel(x + 44., 18., 7., v as f32 / 100., destaque);
-                            t.texto(x + 59., 0., 39., 36., &format!("{v}%"), 12., true, branco);
-                        }
-                    }
-                    Modulo::Relogio => {
-                        let (hora, data) = crate::relogio::compacto(
-                            agora.wHour,
-                            agora.wMinute,
-                            agora.wDayOfWeek,
-                            agora.wDay,
-                        );
-                        t.texto(x + 13., 0., 39., 36., &hora, 12., true, branco);
-                        t.texto(x + 57., 0., 54., 36., &data, 12., false, cinza);
-                        if let Some(n) = crate::notificacoes::total().filter(|n| *n > 0) {
-                            let texto = if n > 99 {
-                                "99+".to_owned()
-                            } else {
-                                n.to_string()
-                            };
-                            t.caixa(x + 111., 8., 20., 20., 10., 0xff1674cb);
-                            t.texto(
-                                x + 120.5 - t.largura(&texto, 9.) / 2.,
-                                8.,
-                                22.,
-                                20.,
-                                &texto,
-                                9.,
-                                true,
-                                branco,
-                            );
-                        }
-                    }
-                }
-            },
-        );
+        });
     }
+}
+#[cfg(test)]
+fn conteudo(t: &Tela, l: &Layout, faixa: &Faixa, valor: Option<u32>, ram: bool, agora: SYSTEMTIME) {
+    quadro(&Default::default(), t, l, faixa, valor, ram, agora);
 }
 pub unsafe fn pintar(hwnd: HWND) {
     let mut p: PAINTSTRUCT = std::mem::zeroed();
@@ -256,9 +305,12 @@ pub unsafe fn pintar(hwnd: HWND) {
         crate::painel::cancelar(hwnd);
         l = montar();
     }
+    let entrada = animacao::fluxo(&mut l);
     let aviso = crate::hud::ativo() && l.base == 0. && !crate::painel::aberto();
     if aviso {
         l.base = 44.;
+    }
+    if aviso || entrada.animando {
         SetTimer(hwnd, 7, 16, None);
     } else {
         KillTimer(hwnd, 7);
@@ -297,7 +349,7 @@ pub unsafe fn pintar(hwnd: HWND) {
     let mut agora = std::mem::zeroed();
     GetLocalTime(&mut agora);
     if render::desenhar(dc, w, h, l.escala, |t| {
-        conteudo(t, &l, &faixa, valor, ram, agora);
+        quadro(&entrada, t, &l, &faixa, valor, ram, agora);
         let acento = argb(tema::ATUAL.get().destaque);
         if aviso {
             crate::hud::desenhar(t, (w as f32 / l.escala - 166.) * 0.5, 0., acento);
