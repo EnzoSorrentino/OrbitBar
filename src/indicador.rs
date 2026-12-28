@@ -311,105 +311,271 @@ fn periodo(min: u64) -> String {
 fn memoria(bytes: u64) -> String {
     format!("{:.1} GiB", bytes as f64 / 1073741824.).replace('.', ",")
 }
-pub fn desenhar(t: &Tela, acento: u32) {
-    const BRANCO: u32 = 0xfffafafa;
-    const CINZA: u32 = 0xffb0b0b7;
-    t.caixa(151., 261., 42., 4., 2., 0xff727278);
-    t.simbolo(299., 12., 32., 32., "\u{e70d}", 13., CINZA);
-    let modo = config::atual().uso;
-    let Some(v) = valor() else {
-        return;
+const BRANCO: u32 = 0xfffafafa;
+const CINZA: u32 = 0xffb1b1ba;
+fn velocidade(mut v: f64) -> String {
+    let mut unidade = "B/s";
+    for u in ["KB/s", "MB/s", "GB/s", "TB/s"] {
+        if v < 1000. {
+            break;
+        }
+        v /= 1000.;
+        unidade = u;
+    }
+    if v >= 10. || unidade == "B/s" {
+        format!("{v:.0} {unidade}")
+    } else {
+        format!("{v:.1} {unidade}").replace('.', ",")
+    }
+}
+fn resumo(id: usize, v: f64) -> String {
+    if id >= 4 {
+        velocidade(v)
+    } else {
+        format!("{v:.0}%")
+    }
+}
+pub fn compacto(t: &Tela, mut x: f32, branco: u32, acento: u32) {
+    ATUAL.with_borrow(|a| {
+        for (pos, id) in disponiveis(a).into_iter().enumerate() {
+            let Some((valor, _)) = a.valores[id] else {
+                continue;
+            };
+            if pos > 0 {
+                t.caixa(x, 10., 1., 16., 0., 0x55acacb8);
+            }
+            if id < 4 {
+                t.anel(x + 17., 18., 6., 1., 0xff53535b);
+                t.anel(x + 17., 18., 6., valor as f32 / 100., acento);
+                let label = if id == 2 { "</>" } else { config::USOS[id] };
+                t.texto(x + 28., 0., 27., 36., label, 10., true, CINZA);
+                t.texto(x + 55., 0., 42., 36., &resumo(id, valor), 12., true, branco);
+            } else {
+                t.texto(
+                    x + 9.,
+                    0.,
+                    35.,
+                    36.,
+                    if id == 4 { "↓ Rede" } else { "Disco" },
+                    11.,
+                    true,
+                    acento,
+                );
+                t.texto(x + 44., 0., 68., 36., &velocidade(valor), 11., true, branco);
+            }
+            x += tamanho(id);
+        }
+    });
+}
+fn grafico(t: &Tela, id: usize, acento: u32) {
+    let fim = agora();
+    let janela = historico::janela(id);
+    let pontos = historico::pontos(id, fim);
+    let max = if id < 4 {
+        100.
+    } else {
+        pontos
+            .iter()
+            .fold(1_f64, |m, p| m.max(p.valor).max(p.outro.unwrap_or(0.)))
+            * 1.07
     };
-    let (nome, legenda) = match modo {
-        0 => ("Processador", "CPU em uso"),
-        1 => ("Memória física", "RAM em uso"),
-        _ => ("Limites do Codex", "Cota usada"),
-    };
-    t.texto(22., 12., 265., 32., nome, 18., true, BRANCO);
-    t.anel(66., 100., 41., 1., 0xff38383e);
-    t.anel(66., 100., 41., v as f32 / 100., acento);
-    let valor = format!("{v}%");
+    for y in [92., 118., 144.] {
+        t.caixa(21., y, 302., 1., 0., 0x383f4650);
+    }
+    for segunda in [true, false] {
+        let cor = if segunda { 0xffc4bbff } else { acento };
+        let mut ant = None;
+        for p in &pontos {
+            let Some(v) = (if segunda { p.outro } else { Some(p.valor) }) else {
+                continue;
+            };
+            let x = 322. - 300. * (fim - p.instante) as f32 / (janela - 1) as f32;
+            let y = 144. - 52. * (v / max).clamp(0., 1.) as f32;
+            if let Some((instante, origem)) = ant {
+                if p.instante - instante <= if id == 2 { 610 } else { 2 } {
+                    t.linha(origem, (x, y), 1.8, cor);
+                }
+            }
+            t.caixa(x - 1., y - 1., 2., 2., 1., cor);
+            ant = Some((p.instante, (x, y)));
+        }
+        if let Some((_, (x, y))) = ant {
+            t.caixa(x - 2.5, y - 2.5, 5., 5., 2.5, cor);
+        }
+    }
     t.texto(
-        66. - t.largura(&valor, 19.) / 2.,
-        82.,
-        80.,
-        36.,
-        &valor,
-        19.,
-        true,
-        BRANCO,
-    );
-    t.texto(129., 73., 190., 27., legenda, 16., true, BRANCO);
-    t.texto(
-        129.,
-        101.,
-        190.,
-        22.,
-        if modo == 2 {
-            "Conta do Codex CLI"
-        } else {
-            "Neste computador"
-        },
-        13.,
+        21.,
+        147.,
+        140.,
+        17.,
+        if id == 2 { "24 h · neste PC" } else { "60 s" },
+        10.,
         false,
         CINZA,
     );
-    let linha = |i: u32, k: &str, v: &str| {
-        let y = 154. + (i as f32) * 32.;
-        let largura = t.largura(v, 13.) + 5.;
-        t.texto(22., y, 290. - largura, 26., k, 13., false, CINZA);
-        t.texto(322. - largura, y, largura, 26., v, 13., true, BRANCO);
-    };
-    match modo {
-        0 => {
-            let mut info = unsafe { std::mem::zeroed() };
-            unsafe {
-                windows_sys::Win32::System::SystemInformation::GetNativeSystemInfo(&mut info)
-            };
-            linha(
-                0,
-                "Processadores lógicos",
-                &info.dwNumberOfProcessors.to_string(),
-            );
-            linha(1, "Tempo ocioso", &format!("{}%", 100 - v));
-        }
-        1 => {
-            if let Some((total, livre)) = uso::MEMORIA.get() {
-                linha(0, "Em uso", &memoria(total.saturating_sub(livre)));
-                linha(1, "Disponível", &memoria(livre));
-                linha(2, "Total", &memoria(total));
+    t.texto(289., 147., 42., 17., "Agora", 10., false, CINZA);
+}
+pub fn desenhar(t: &Tela, acento: u32) {
+    ATUAL.with_borrow(|a| {
+        let ids = disponiveis(a);
+        let Some(&primeiro) = ids.first() else { return };
+        let id = if ids.contains(&ABA.get()) {
+            ABA.get()
+        } else {
+            primeiro
+        };
+        ABA.set(id);
+        let Some((v, outro)) = a.valores[id] else {
+            return;
+        };
+        let largura = 276. / ids.len() as f32;
+        for (pos, i) in ids.iter().enumerate() {
+            let x = 17. + pos as f32 * largura;
+            let nome = config::USOS[*i];
+            let ativo = id == *i;
+            if ativo {
+                t.caixa(x, 13., largura.min(68.) - 2., 25., 12., 0x23ffffff);
             }
+            let centro = x + (largura.min(68.) - 2.) * 0.5;
+            t.texto(
+                centro - t.largura(nome, 11.) / 2. - 1.,
+                13.,
+                49.,
+                25.,
+                nome,
+                11.,
+                true,
+                if ativo { acento } else { CINZA },
+            );
         }
-        _ => {
-            for (i, j) in vigentes().iter().enumerate() {
-                if let Some(j) = j {
-                    let nome = j
-                        .minutos
-                        .map(|m| format!("Período de {}", periodo(m)))
-                        .unwrap_or_else(|| {
+        t.simbolo(297., 9., 34., 32., "\u{e70d}", 13., CINZA);
+        let nome = [
+            "Processador",
+            "Memória física",
+            "Cota usada",
+            "Processador gráfico",
+            "Rede · entrada",
+            "Disco · leitura",
+        ][id];
+        let numero = resumo(id, v);
+        let w = t.largura(&numero, 21.) + 9.;
+        t.texto(21., 46., 292. - w, 36., nome, 15., true, BRANCO);
+        t.texto(324. - w, 46., w, 36., &numero, 21., true, acento);
+        grafico(t, id, acento);
+        let mut n = 0;
+        let mut linha = |chave: &str, valor: String, cor: u32| {
+            let y = 169. + n as f32 * 27.;
+            n += 1;
+            let w = (t.largura(&valor, 12.) + 8.).min(208.);
+            t.texto(22., y, 293. - w, 24., chave, 12., false, CINZA);
+            t.texto(324. - w, y, w, 24., &valor, 12., true, cor);
+        };
+        match id {
+            0 => {
+                if let Some(m) = a.sistema.mhz {
+                    linha("Frequência média", format!("{m} MHz"), BRANCO);
+                }
+                let mut info = unsafe { std::mem::zeroed() };
+                unsafe {
+                    windows_sys::Win32::System::SystemInformation::GetNativeSystemInfo(&mut info)
+                };
+                linha(
+                    "Processadores lógicos",
+                    info.dwNumberOfProcessors.to_string(),
+                    BRANCO,
+                );
+                linha("Tempo ocioso", format!("{:.0}%", 100. - v), BRANCO);
+            }
+            1 => {
+                if let Some((total, livre)) = uso::MEMORIA.get() {
+                    linha("Em uso", memoria(total.saturating_sub(livre)), BRANCO);
+                    linha("Disponível", memoria(livre), BRANCO);
+                    linha("Total", memoria(total), BRANCO);
+                }
+            }
+            2 => {
+                for (i, j) in vigentes().into_iter().enumerate() {
+                    if let Some(j) = j {
+                        let k = j.minutos.map(periodo).unwrap_or_else(|| {
                             if i == 0 {
                                 "Principal".into()
                             } else {
                                 "Secundária".into()
                             }
                         });
-                    let mut detalhe = format!("{}%", j.usado);
-                    if let Some(r) = j.reinicio {
-                        let min = r.saturating_sub(agora()).div_ceil(60);
-                        detalhe.push_str(&format!(" · renova em {}h{:02}", min / 60, min % 60));
+                        let mut texto = format!("{}%", j.usado);
+                        if let Some(r) = j.reinicio {
+                            let m = r.saturating_sub(agora()).div_ceil(60);
+                            texto.push_str(&format!(" · renova em {}h{:02}", m / 60, m % 60));
+                        }
+                        linha(&k, texto, BRANCO);
                     }
-                    linha(i as u32, &nome, &detalhe);
+                }
+                linha("Atualização", "A cada 5 min".into(), BRANCO);
+            }
+            3 => {
+                if let Some(p) = &a.placa {
+                    if !p.nome.is_empty() {
+                        linha("GPU", p.nome.clone(), BRANCO);
+                    }
+                    if let Some(u) = p.usada {
+                        let mut texto = memoria(u);
+                        if let Some(total) = p.total {
+                            texto.push_str(&format!(" / {}", memoria(total)));
+                        }
+                        linha("VRAM", texto, BRANCO);
+                    }
+                    if let Some(g) = p.temperatura {
+                        linha("Temperatura", format!("{g} °C"), BRANCO);
+                    }
                 }
             }
-            linha(2, "Atualização", "A cada 5 min");
+            _ => {
+                linha(
+                    if id == 4 { "Recebimento" } else { "Leitura" },
+                    velocidade(v),
+                    acento,
+                );
+                if let Some(b) = outro {
+                    linha(
+                        if id == 4 { "Envio" } else { "Gravação" },
+                        velocidade(b),
+                        0xffc4bbff,
+                    );
+                }
+                if id == 5 {
+                    if let Some((usado, total)) = a.sistema.espaco {
+                        linha(
+                            &format!("Uso em {}", a.sistema.unidade),
+                            format!("{} / {}", memoria(usado), memoria(total)),
+                            BRANCO,
+                        );
+                    }
+                } else {
+                    linha("Tráfego", "Interfaces físicas".into(), BRANCO);
+                }
+            }
+        }
+        t.caixa(151., 262., 42., 4., 2., 0xff727278);
+    });
+}
+pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32) {
+    if (9.0..43.).contains(&y) && (17.0..293.).contains(&x) {
+        let ids = ATUAL.with_borrow(disponiveis);
+        if let Some(i) = ids.get(((x - 17.) * ids.len() as f32 / 276.) as usize) {
+            ABA.set(*i);
+            windows_sys::Win32::Graphics::Gdi::InvalidateRect(hwnd, std::ptr::null(), 0);
+            return;
         }
     }
-}
-
-pub unsafe fn clicar(hwnd: HWND, _x: f32, _y: f32) {
     crate::painel::mudar(hwnd, false);
 }
-
+#[test]
+fn taxas_em_unidades_decimais() {
+    assert_eq!(velocidade(0.), "0 B/s");
+    assert_eq!(velocidade(1250.), "1,2 KB/s");
+    assert_eq!(velocidade(2500000.), "2,5 MB/s");
+}
 #[test]
 fn unidades_em_portugues() {
     assert_eq!(periodo(300), "5 h");
