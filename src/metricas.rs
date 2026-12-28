@@ -199,3 +199,116 @@ impl Disco {
         Ok(Some((valor(self.leitura)?, valor(self.escrita)?)))
     }
 }
+
+use std::sync::{
+    mpsc::{sync_channel, SyncSender},
+    Arc, Mutex,
+};
+
+#[derive(Default)]
+struct Coleta {
+    interfaces: Option<(Instant, Contadores)>,
+    disco: Option<Disco>,
+    reabrir: Option<Instant>,
+}
+impl Coleta {
+    fn medir(&mut self) -> Dados {
+        let nova = interfaces().map(|valores| (Instant::now(), valores));
+        let rede = match (&self.interfaces, &nova) {
+            (Some((antes, a)), Some((agora, b))) => {
+                taxas(a, b, agora.duration_since(*antes).as_secs_f64())
+            }
+            _ => None,
+        };
+        self.interfaces = nova;
+        let mut dados = Dados {
+            mhz: frequencia(),
+            rede,
+            ..Default::default()
+        };
+        if let Some(unidade) = unidade() {
+            dados.espaco = espaco(&unidade);
+            if self.disco.is_none()
+                && self
+                    .reabrir
+                    .is_none_or(|t| t.elapsed() >= Duration::from_secs(30))
+            {
+                self.disco = Disco::abrir(&unidade);
+                self.reabrir = Some(Instant::now());
+            }
+            if let Some(disco) = &mut self.disco {
+                match disco.ler() {
+                    Ok(taxas) => dados.disco = taxas,
+                    Err(()) => self.disco = None,
+                }
+            }
+            dados.unidade = unidade;
+        }
+        dados
+    }
+}
+
+struct Cache {
+    pedir: SyncSender<()>,
+    amostra: Arc<Mutex<Option<(Instant, Dados)>>>,
+}
+impl Cache {
+    fn iniciar() -> Self {
+        let (pedir, rx) = sync_channel(1);
+        let amostra = Arc::new(Mutex::new(None));
+        let copia = amostra.clone();
+        let _ = std::thread::Builder::new()
+            .name("métricas".into())
+            .spawn(move || {
+                let mut coleta = Coleta::default();
+                while rx.recv().is_ok() {
+                    let inicio = Instant::now();
+                    let leitura = coleta.medir();
+                    if let Ok(mut slot) = copia.lock() {
+                        *slot = Some((inicio, leitura));
+                    }
+                }
+            });
+        Self { pedir, amostra }
+    }
+}
+
+thread_local! {static CACHE:Cache=Cache::iniciar();}
+pub fn atualizar() {
+    CACHE.with(|c| {
+        let _ = c.pedir.try_send(());
+    });
+}
+pub fn dados() -> Dados {
+    CACHE.with(|c| {
+        c.amostra
+            .lock()
+            .ok()
+            .and_then(|slot| {
+                slot.as_ref()
+                    .filter(|(t, _)| t.elapsed() < Duration::from_secs(4))
+                    .map(|(_, dados)| dados.clone())
+            })
+            .unwrap_or_default()
+    })
+}
+
+#[test]
+#[ignore = "Depende de hardware e dos contadores locais do Windows"]
+fn diagnostico_metricas() {
+    let mut coleta = Coleta::default();
+    let a = coleta.medir();
+    assert!(a.rede.is_none() && a.disco.is_none());
+    std::thread::sleep(Duration::from_millis(1100));
+    let b = coleta.medir();
+    println!(
+        "MHz {:?}, rede {:?}, disco {:?}, espaço {:?} em {}",
+        b.mhz, b.rede, b.disco, b.espaco, b.unidade
+    );
+    if let Some((usado, total)) = b.espaco {
+        assert!(usado <= total && total > 0);
+    }
+    for (a, b) in [b.rede, b.disco].into_iter().flatten() {
+        assert!(a >= 0. && b >= 0. && a.is_finite() && b.is_finite());
+    }
+}
