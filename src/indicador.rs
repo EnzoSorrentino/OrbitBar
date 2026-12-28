@@ -140,11 +140,11 @@ struct Consulta {
     pendente: Option<Receiver<Option<Limites>>>,
 }
 thread_local! {static CODEX:RefCell<Consulta>=RefCell::new(Consulta::default());}
-pub fn atualizar() {
+fn atualizar_codex() {
     let cfg = config::atual();
     CODEX.with(|c| {
         let mut c = c.borrow_mut();
-        if cfg.uso != 2 || !cfg.ativos.iter().any(|m| m == "Uso") {
+        if !cfg.indicadores.contains(&2) || !cfg.ativos.iter().any(|m| m == "Uso") {
             c.dados = [None, None];
             c.inicio = None;
             c.pendente = None;
@@ -156,6 +156,14 @@ pub fn atualizar() {
                 Ok(Some(dados)) => dados,
                 _ => [None, None],
             };
+            if let Some(j) = c
+                .dados
+                .iter()
+                .flatten()
+                .find(|j| j.reinicio.is_none_or(|v| v > agora()))
+            {
+                crate::historico::cota(agora(), j.usado);
+            }
             c.pendente = None;
             c.inicio = Some(Instant::now());
         }
@@ -181,14 +189,95 @@ fn vigentes() -> Limites {
             .map(|j| j.filter(|v| v.reinicio.is_none_or(|r| r > data)))
     })
 }
-pub fn valor() -> Option<u32> {
-    let (cpu, ram) = uso::USO.get();
-    match config::atual().uso {
-        0 => cpu.map(|v| v as u32),
-        1 => ram,
-        2 => vigentes().into_iter().flatten().next().map(|j| j.usado),
-        _ => None,
+use crate::{gpu, historico, metricas};
+use std::cell::Cell;
+#[derive(Default)]
+struct Amostra {
+    sistema: metricas::Dados,
+    placa: Option<gpu::Dados>,
+    valores: [Option<(f64, Option<f64>)>; 6],
+}
+thread_local! {
+    static ATUAL:RefCell<Amostra>=RefCell::new(Default::default());
+    static ABA:Cell<usize>=const{Cell::new(0)};
+}
+pub fn atualizar() {
+    atualizar_codex();
+    let cfg = config::atual();
+    if !cfg.ativos.iter().any(|m| m == "Uso") {
+        ATUAL.replace(Amostra::default());
+        return;
     }
+    let mut a = Amostra::default();
+    if cfg.indicadores.iter().any(|i| matches!(i, 0 | 4 | 5)) {
+        metricas::atualizar();
+        a.sistema = metricas::dados();
+    }
+    if cfg.indicadores.contains(&3) {
+        gpu::atualizar();
+        a.placa = gpu::dados();
+    }
+    let (cpu, ram) = uso::USO.get();
+    let par = |(v, b): (f64, f64)| (v, Some(b));
+    let taxa = |v: u32| (v as f64, None);
+    a.valores = [
+        cpu.map(|n| taxa(n as u32)),
+        ram.map(taxa),
+        vigentes()
+            .into_iter()
+            .flatten()
+            .next()
+            .map(|j| taxa(j.usado)),
+        a.placa.as_ref().and_then(|p| p.uso).map(taxa),
+        a.sistema.rede.map(par),
+        a.sistema.disco.map(par),
+    ];
+    let instante = agora();
+    for i in cfg.indicadores {
+        if i != 2 {
+            if let Some((v, b)) = a.valores[i] {
+                historico::registrar(i, instante, v, b);
+            }
+        }
+    }
+    ATUAL.replace(a);
+}
+fn disponiveis(a: &Amostra) -> Vec<usize> {
+    config::atual()
+        .indicadores
+        .into_iter()
+        .filter(|&i| a.valores[i].is_some())
+        .collect()
+}
+pub fn visivel() -> bool {
+    ATUAL.with_borrow(|a| !disponiveis(a).is_empty())
+}
+fn tamanho(id: usize) -> f32 {
+    if id >= 4 {
+        114.
+    } else {
+        98.
+    }
+}
+pub fn largura() -> f32 {
+    ATUAL.with_borrow(|a| {
+        disponiveis(a)
+            .into_iter()
+            .map(tamanho)
+            .sum::<f32>()
+            .max(98.)
+    })
+}
+pub fn apontar(mut local: f32) {
+    ATUAL.with_borrow(|a| {
+        for i in disponiveis(a) {
+            local -= tamanho(i);
+            if local < 0. {
+                ABA.set(i);
+                break;
+            }
+        }
+    });
 }
 
 #[test]
