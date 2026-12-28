@@ -356,7 +356,7 @@ pub fn compacto(t: &Tela, mut x: f32, branco: u32, acento: u32) {
                     0.,
                     35.,
                     36.,
-                    if id == 4 { "↓ Rede" } else { "Disco" },
+                    if id == 4 { "Rede" } else { "Disco" },
                     11.,
                     true,
                     acento,
@@ -366,6 +366,14 @@ pub fn compacto(t: &Tela, mut x: f32, branco: u32, acento: u32) {
             x += tamanho(id);
         }
     });
+}
+fn segunda_cor(acento: u32) -> u32 {
+    let [_, r, g, b] = acento.to_be_bytes();
+    if b > g && b > r {
+        0xff72e8c1
+    } else {
+        0xffc4bbff
+    }
 }
 fn grafico(t: &Tela, id: usize, acento: u32) {
     let fim = agora();
@@ -383,7 +391,7 @@ fn grafico(t: &Tela, id: usize, acento: u32) {
         t.caixa(21., y, 302., 1., 0., 0x383f4650);
     }
     for segunda in [true, false] {
-        let cor = if segunda { 0xffc4bbff } else { acento };
+        let cor = if segunda { segunda_cor(acento) } else { acento };
         let mut ant = None;
         for p in &pontos {
             let Some(v) = (if segunda { p.outro } else { Some(p.valor) }) else {
@@ -413,6 +421,21 @@ fn grafico(t: &Tela, id: usize, acento: u32) {
         false,
         CINZA,
     );
+    let escala = if id >= 4 {
+        format!("0 – {}", velocidade(max))
+    } else {
+        "0 – 100%".to_owned()
+    };
+    t.texto(
+        172. - t.largura(&escala, 10.) / 2.,
+        147.,
+        122.,
+        17.,
+        &escala,
+        10.,
+        false,
+        CINZA,
+    );
     t.texto(289., 147., 42., 17., "Agora", 10., false, CINZA);
 }
 pub fn desenhar(t: &Tela, acento: u32) {
@@ -428,15 +451,15 @@ pub fn desenhar(t: &Tela, acento: u32) {
         let Some((v, outro)) = a.valores[id] else {
             return;
         };
-        let largura = 276. / ids.len() as f32;
+        let largura = (276. / ids.len() as f32).min(68.);
         for (pos, i) in ids.iter().enumerate() {
             let x = 17. + pos as f32 * largura;
             let nome = config::USOS[*i];
             let ativo = id == *i;
             if ativo {
-                t.caixa(x, 13., largura.min(68.) - 2., 25., 12., 0x23ffffff);
+                t.caixa(x, 13., largura - 2., 25., 12., 0x23ffffff);
             }
-            let centro = x + (largura.min(68.) - 2.) * 0.5;
+            let centro = x + (largura - 2.) * 0.5;
             t.texto(
                 centro - t.largura(nome, 11.) / 2. - 1.,
                 13.,
@@ -540,7 +563,7 @@ pub fn desenhar(t: &Tela, acento: u32) {
                     linha(
                         if id == 4 { "Envio" } else { "Gravação" },
                         velocidade(b),
-                        0xffc4bbff,
+                        segunda_cor(acento),
                     );
                 }
                 if id == 5 {
@@ -562,7 +585,7 @@ pub fn desenhar(t: &Tela, acento: u32) {
 pub unsafe fn clicar(hwnd: HWND, x: f32, y: f32) {
     if (9.0..43.).contains(&y) && (17.0..293.).contains(&x) {
         let ids = ATUAL.with_borrow(disponiveis);
-        if let Some(i) = ids.get(((x - 17.) * ids.len() as f32 / 276.) as usize) {
+        if let Some(i) = ids.get(((x - 17.) / (276. / ids.len() as f32).min(68.)) as usize) {
             ABA.set(*i);
             windows_sys::Win32::Graphics::Gdi::InvalidateRect(hwnd, std::ptr::null(), 0);
             return;
@@ -581,4 +604,23 @@ fn unidades_em_portugues() {
     assert_eq!(periodo(300), "5 h");
     assert_eq!(periodo(10080), "7 d");
     assert_eq!(memoria(1610612736), "1,5 GiB");
+}
+#[test]
+fn clique_respeita_ordem_e_fontes_ausentes() {
+    let mut c = config::Config::default();
+    c.indicadores = vec![3, 4, 0, 1];
+    config::aplicar(c);
+    let mut a = Amostra::default();
+    a.valores[4] = Some((1000., Some(200.)));
+    a.valores[0] = Some((0., None));
+    a.valores[1] = Some((50., None));
+    ATUAL.replace(a);
+    assert_eq!(largura(), 310.);
+    for (x, id) in [(1., 4), (113., 4), (114., 0), (212., 1)] {
+        apontar(x);
+        assert_eq!(ABA.get(), id);
+    }
+    ATUAL.replace(Default::default());
+    config::aplicar(Default::default());
+    ABA.set(0);
 }
