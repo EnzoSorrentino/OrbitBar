@@ -90,3 +90,88 @@ fn contraste_nos_temas_escuros() {
         }
     }
 }
+
+use std::{
+    cell::RefCell,
+    sync::{Arc, Weak},
+    time::Instant,
+};
+struct Paleta {
+    capa: Option<Weak<[u8]>>,
+    extraida: Option<u32>,
+    origem: u32,
+    destino: u32,
+    inicio: Instant,
+}
+impl Paleta {
+    fn valor(&self, agora: Instant) -> u32 {
+        let t = agora.saturating_duration_since(self.inicio).as_secs_f32() / 0.36;
+        if t >= 1. || self.origem == self.destino {
+            return self.destino;
+        }
+        misturar(self.origem, self.destino, t * t * (3. - 2. * t))
+    }
+    fn atualizar(&mut self, capa: Option<&Arc<[u8]>>, padrao: u32, agora: Instant) -> u32 {
+        let mesma = match (&self.capa, capa) {
+            (Some(anterior), Some(atual)) => anterior.ptr_eq(&Arc::downgrade(atual)),
+            (None, None) => true,
+            _ => false,
+        };
+        if !mesma {
+            self.capa = capa.map(Arc::downgrade);
+            self.extraida = capa.and_then(|pixels| extrair(pixels));
+        }
+        let alvo = self.extraida.unwrap_or(padrao);
+        let atual = self.valor(agora);
+        if self.destino != alvo {
+            self.inicio = agora;
+            self.origem = atual;
+            self.destino = alvo;
+        }
+        atual
+    }
+}
+thread_local! {
+    static PALETA:RefCell<Option<Paleta>>=const{RefCell::new(None)};
+}
+
+pub fn cor(capa: Option<&Arc<[u8]>>, padrao: u32) -> u32 {
+    PALETA.with(|cache| {
+        let agora = Instant::now();
+        let mut cache = cache.borrow_mut();
+        let paleta = cache.get_or_insert_with(|| {
+            let extraida = capa.and_then(|pixels| extrair(pixels));
+            let destino = extraida.unwrap_or(padrao);
+            Paleta {
+                capa: capa.map(Arc::downgrade),
+                extraida,
+                origem: destino,
+                destino,
+                inicio: agora,
+            }
+        });
+        paleta.atualizar(capa, padrao, agora)
+    })
+}
+
+#[test]
+fn troca_de_capa_preserva_continuidade_e_retorna_ao_tema() {
+    use std::time::Duration;
+    let t = Instant::now();
+    let base = 0xff76edca;
+    let mut paleta = Paleta {
+        capa: None,
+        extraida: None,
+        origem: base,
+        destino: base,
+        inicio: t,
+    };
+    let vermelha: Arc<[u8]> = Arc::from([0, 0, 255, 255]);
+    assert_eq!(paleta.atualizar(Some(&vermelha), base, t), base);
+    let meio = t + Duration::from_millis(180);
+    let parcial = paleta.atualizar(Some(&vermelha), base, meio);
+    assert_ne!(parcial, base);
+    assert_ne!(parcial, paleta.destino);
+    assert_eq!(paleta.atualizar(None, base, meio), parcial);
+    assert_eq!(paleta.valor(meio + Duration::from_millis(400)), base);
+}
