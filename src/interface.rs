@@ -143,40 +143,42 @@ fn quadro(
                             }
                         }
                         Modulo::Midia => {
-                            if let Some(p) = &faixa.capa {
-                                t.imagem(x + 7., 6., 24., p, 192, true);
-                            } else {
-                                t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
-                            }
-                            let limite = if faixa.artista.is_empty() {
-                                166.
-                            } else {
-                                161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
-                            };
-                            let largura = t.texto(
-                                x + 38.,
-                                0.,
-                                limite,
-                                36.,
-                                if faixa.titulo.is_empty() {
-                                    &faixa.player
+                            crate::painel::transicao(t, faixa, |faixa| {
+                                if let Some(p) = &faixa.capa {
+                                    t.imagem(x + 7., 6., 24., p, 192, true);
                                 } else {
-                                    &faixa.titulo
-                                },
-                                12.,
-                                true,
-                                branco,
-                            );
-                            t.texto(
-                                x + 44. + largura,
-                                0.,
-                                161. - largura,
-                                36.,
-                                &faixa.artista,
-                                12.,
-                                false,
-                                cinza,
-                            );
+                                    t.simbolo(x + 7., 0., 24., 36., "\u{e8d6}", 16., cinza);
+                                }
+                                let limite = if faixa.artista.is_empty() {
+                                    166.
+                                } else {
+                                    161. - t.largura(&faixa.artista, 12.).clamp(28., 65.)
+                                };
+                                let largura = t.texto(
+                                    x + 38.,
+                                    0.,
+                                    limite,
+                                    36.,
+                                    if faixa.titulo.is_empty() {
+                                        &faixa.player
+                                    } else {
+                                        &faixa.titulo
+                                    },
+                                    12.,
+                                    true,
+                                    branco,
+                                );
+                                t.texto(
+                                    x + 44. + largura,
+                                    0.,
+                                    161. - largura,
+                                    36.,
+                                    &faixa.artista,
+                                    12.,
+                                    false,
+                                    cinza,
+                                );
+                            });
                             if let Some(bandas) = crate::espectro::niveis() {
                                 for (i, grupo) in bandas.chunks(3).enumerate() {
                                     let h = 2. + grupo.iter().copied().fold(0_f32, f32::max) * 15.;
@@ -286,7 +288,12 @@ pub unsafe fn pintar(hwnd: HWND) {
         && (!faixa.titulo.trim().is_empty() || faixa.selecionado.is_some());
     let visivel = IsWindowVisible(hwnd) != 0;
     crate::espectro::atualizar(visivel && musica && faixa.tocando);
-    let ativo = visivel && musica && (faixa.tocando || crate::painel::aberto());
+    let trocando = crate::painel::preparar_troca((visivel && musica).then_some(&faixa));
+    let ativo = visivel
+        && musica
+        && (faixa.tocando
+            || trocando
+            || (crate::painel::aberto() && crate::painel::MODULO.get() == Modulo::Midia));
     if ativo != ANIMANDO.get() {
         if ativo {
             SetTimer(hwnd, 3, 33, None);
