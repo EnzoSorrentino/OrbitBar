@@ -188,15 +188,78 @@ unsafe fn selecionar(hwnd: HWND, f: &Faixa) {
         midia::enviar_para(f, Comando::Selecionar((opcao as usize).checked_sub(2)));
     }
 }
+#[derive(Default)]
+struct Troca {
+    atual: Option<Faixa>,
+    saida: Option<(Faixa, Instant)>,
+}
+impl Troca {
+    fn preparar(&mut self, f: &Faixa, agora: Instant) -> bool {
+        let mudou = self
+            .atual
+            .as_ref()
+            .is_none_or(|a| a.titulo != f.titulo || a.artista != f.artista || a.player != f.player);
+        if mudou {
+            self.saida = self.atual.replace(f.clone()).map(|a| (a, agora));
+        } else if let Some(atual) = &mut self.atual {
+            atual.capa = f.capa.clone();
+        }
+        if self
+            .saida
+            .as_ref()
+            .is_some_and(|(_, inicio)| agora.duration_since(*inicio).as_millis() >= 300)
+        {
+            self.saida = None;
+        }
+        self.saida.is_some()
+    }
+}
+thread_local! {static TROCA:std::cell::RefCell<Troca>=Default::default();}
+pub fn preparar_troca(f: Option<&Faixa>) -> bool {
+    TROCA.with_borrow_mut(|estado| {
+        if let Some(f) = f {
+            estado.preparar(f, Instant::now())
+        } else {
+            *estado = Troca::default();
+            false
+        }
+    })
+}
+pub fn transicao(t: &Tela, f: &Faixa, desenhar: impl Fn(&Faixa)) {
+    TROCA.with_borrow(|estado| {
+        if let Some((anterior, inicio)) = &estado.saida {
+            let p = (inicio.elapsed().as_secs_f32() / 0.30).clamp(0., 1.);
+            let a = p * p * (3. - 2. * p);
+            t.grupo(-6. * a, 0., 1. - a, || desenhar(anterior));
+            t.grupo(6. * (1. - a), 0., a, || desenhar(f));
+        } else {
+            desenhar(f);
+        }
+    });
+}
+#[test]
+fn troca_so_com_nova_faixa() {
+    let mut estado = Troca::default();
+    let mut f = Faixa::default();
+    let t = Instant::now();
+    assert!(!estado.preparar(&f, t));
+    f.posicao = Some(42.);
+    assert!(!estado.preparar(&f, t));
+    f.titulo = "B".into();
+    assert!(estado.preparar(&f, t));
+    assert!(!estado.preparar(&f, t + std::time::Duration::from_millis(300)));
+}
 thread_local! {static LETRA:Cell<bool>=const{Cell::new(false)};}
 pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
     t.caixa(151., 261., 42., 4., 2., 0xff727278);
-    if let Some(capa) = &f.capa {
-        t.imagem(20., 18., 82., capa, 192, false);
-    } else {
-        t.caixa(20., 18., 82., 82., 12., 0xff242429);
-        t.simbolo(20., 18., 82., 82., "\u{e8d6}", 30., CINZA);
-    }
+    transicao(t, f, |f| {
+        if let Some(capa) = &f.capa {
+            t.imagem(20., 18., 82., capa, 192, false);
+        } else {
+            t.caixa(20., 18., 82., 82., 12., 0xff242429);
+            t.simbolo(20., 18., 82., 82., "\u{e8d6}", 30., CINZA);
+        }
+    });
     let fonte = if f.player.is_empty() {
         "Mídia"
     } else {
@@ -243,21 +306,23 @@ pub fn desenhar(t: &Tela, f: &Faixa, acento: u32) {
             );
         }
     } else {
-        t.texto(
-            118.,
-            41.,
-            206.,
-            30.,
-            if f.titulo.is_empty() {
-                "Sem título"
-            } else {
-                &f.titulo
-            },
-            19.,
-            true,
-            BRANCO,
-        );
-        t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
+        transicao(t, f, |f| {
+            t.texto(
+                118.,
+                41.,
+                206.,
+                30.,
+                if f.titulo.is_empty() {
+                    "Sem título"
+                } else {
+                    &f.titulo
+                },
+                19.,
+                true,
+                BRANCO,
+            );
+            t.texto(118., 70., 206., 21., &f.artista, 14., false, CINZA);
+        });
     }
     if let (Some(atual), Some(total)) = (f.posicao, f.duracao) {
         let atual = if ARRASTE.get() == Some(Alvo::Busca) {
