@@ -77,6 +77,9 @@ fn quadro(
                 18. + if expandindo { 6. * c.nivel } else { 0. },
                 fundo,
             );
+            if expandindo && c.modulo == Modulo::Midia && faixa.capa.is_some() {
+                t.halo(x, y, c.largura, altura, destaque, c.nivel);
+            }
             if expandindo && c.nivel > 0.94 {
                 let fade = (c.nivel - 0.94) / 0.06;
                 t.grupo(
