@@ -20,6 +20,7 @@ pub struct Faixa {
     pub aleatorio: Option<bool>,
     pub repetir: Option<u8>,
     pub revisao: u64,
+    pub(crate) relogio: Option<(std::time::Instant, f64)>,
     pub titulo: String,
     pub artista: String,
     pub tocando: bool,
@@ -57,6 +58,7 @@ fn imagem(
 // WinRT expressa instantes e intervalos em unidades de 100 ns.
 const TICKS: f64 = 10_000_000.;
 struct Tempo {
+    taxa: Option<f64>,
     inicio: i64,
     tamanho: i64,
     posicao: f64,
@@ -76,6 +78,7 @@ fn tempo(sessao: &Sessao, info: &Info, tocando: bool) -> Option<Tempo> {
     let inicio = linha.StartTime().ok()?.Duration;
     let fim = linha.EndTime().ok()?.Duration;
     let (tamanho, mut posicao) = intervalo(inicio, fim, linha.Position().ok()?.Duration)?;
+    let mut velocidade = None;
     // Só extrapola quando o player fornece taxa, instante e reprodução ativa.
     if tocando {
         if let (Ok(data), Ok(taxa), Ok(agora)) = (
@@ -89,6 +92,7 @@ fn tempo(sessao: &Sessao, info: &Info, tocando: bool) -> Option<Tempo> {
                 && taxa > 0.
                 && (0.0..=tamanho as f64 / TICKS / taxa).contains(&atraso)
             {
+                velocidade = Some(taxa);
                 posicao = (posicao + atraso * taxa).min(tamanho as f64 / TICKS);
             }
         }
@@ -100,6 +104,7 @@ fn tempo(sessao: &Sessao, info: &Info, tocando: bool) -> Option<Tempo> {
         .map(|(a, b)| (a.Duration.max(inicio), b.Duration.min(fim)))
         .filter(|(a, b)| b > a);
     Some(Tempo {
+        taxa: velocidade,
         inicio,
         tamanho,
         posicao,
@@ -135,6 +140,10 @@ fn consultar(sessao: &Sessao, anterior: &Faixa) -> windows::core::Result<Faixa> 
         capa,
         artista,
         tocando,
+        relogio: tempo
+            .as_ref()
+            .and_then(|t| t.taxa)
+            .map(|taxa| (std::time::Instant::now(), taxa)),
         posicao: tempo.as_ref().map(|t| t.posicao),
         duracao: tempo.as_ref().map(|t| t.tamanho as f64 / TICKS),
         ..Default::default()
@@ -216,6 +225,7 @@ impl Tempo {
 #[test]
 fn busca_limitada() {
     let mut t = Tempo {
+        taxa: None,
         inicio: 100,
         tamanho: 1000,
         posicao: 0.,
@@ -482,7 +492,9 @@ impl Player {
         player
     }
     pub fn ler(&self) -> Faixa {
-        self.atual.lock().map(|f| f.clone()).unwrap_or_default()
+        let mut f = self.atual.lock().map(|f| f.clone()).unwrap_or_default();
+        f.avancar(std::time::Instant::now());
+        f
     }
 }
 thread_local! {pub static PLAYER:Player=Player::iniciar();}
@@ -528,4 +540,35 @@ fn capa_bmp_em_memoria() -> windows::core::Result<()> {
         RoUninitialize();
     }
     resultado
+}
+impl Faixa {
+    fn avancar(&mut self, agora: std::time::Instant) {
+        if let (true, Some((inicio, taxa)), Some(pos), Some(total)) =
+            (self.tocando, self.relogio, self.posicao, self.duracao)
+        {
+            let dt = agora
+                .saturating_duration_since(inicio)
+                .as_secs_f64()
+                .min(1.);
+            self.posicao = Some((pos + taxa * dt).min(total));
+        }
+    }
+}
+#[test]
+fn interpola_apenas_com_relogio_valido() {
+    let t = std::time::Instant::now();
+    let mut f = Faixa {
+        posicao: Some(1.),
+        duracao: Some(3.),
+        tocando: true,
+        ..Default::default()
+    };
+    f.avancar(t);
+    assert_eq!(f.posicao, Some(1.));
+    f.relogio = Some((t, 1.5));
+    f.avancar(t + Duration::from_millis(500));
+    assert_eq!(f.posicao, Some(1.75));
+    f.tocando = false;
+    f.avancar(t + Duration::from_secs(1));
+    assert_eq!(f.posicao, Some(1.75));
 }
