@@ -16,7 +16,14 @@ fn percentual(min: u32, atual: u32, max: u32) -> Option<u8> {
     Some((100. * (atual - min) as f64 / (max - min) as f64).round() as u8)
 }
 
-fn ler_brilho() -> Option<u8> {
+fn nativo(min: u32, max: u32, nivel: f32) -> Option<u32> {
+    if !nivel.is_finite() || min >= max {
+        return None;
+    }
+    Some(min + (f64::from(nivel.clamp(0., 1.)) * f64::from(max - min)).round() as u32)
+}
+
+fn consultar_brilho(ajuste: Option<f32>) -> Option<u8> {
     unsafe {
         let tela = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
         let mut n = 0;
@@ -29,7 +36,17 @@ fn ler_brilho() -> Option<u8> {
             return None;
         }
         let (mut min, mut atual, mut max) = (0, 0, 0);
-        let ok = GetMonitorBrightness(fisico.hPhysicalMonitor, &mut min, &mut atual, &mut max);
+        let handle = fisico.hPhysicalMonitor;
+        let mut ok = GetMonitorBrightness(handle, &mut min, &mut atual, &mut max);
+        if ok != 0 && percentual(min, atual, max).is_some() {
+            if let Some(alvo) = ajuste.and_then(|v| nativo(min, max, v)) {
+                // Exibir apenas a leitura confirmada pelo monitor, mesmo se ele
+                // rejeitar uma alteração por estar em HDR ou outro modo fixo.
+                if alvo != atual && SetMonitorBrightness(handle, alvo) != 0 {
+                    ok = GetMonitorBrightness(handle, &mut min, &mut atual, &mut max);
+                }
+            }
+        }
         DestroyPhysicalMonitors(1, &fisico);
         if ok == 0 {
             None
@@ -40,7 +57,8 @@ fn ler_brilho() -> Option<u8> {
 }
 
 struct Monitor {
-    pedir: SyncSender<u64>,
+    pedir: SyncSender<(u64, Option<f32>)>,
+    pendente: Option<f32>,
     resposta: Receiver<(u64, Option<u8>)>,
     proxima: Instant,
 }
@@ -51,14 +69,15 @@ impl Monitor {
         let _ = std::thread::Builder::new()
             .name("brilho".into())
             .spawn(move || {
-                while let Ok(sessao) = entrada.recv() {
-                    if enviar.send((sessao, ler_brilho())).is_err() {
+                while let Ok((sessao, ajuste)) = entrada.recv() {
+                    if enviar.send((sessao, consultar_brilho(ajuste))).is_err() {
                         break;
                     }
                 }
             });
         Self {
             pedir,
+            pendente: None,
             resposta,
             proxima: Instant::now(),
         }
@@ -75,8 +94,13 @@ impl Monitor {
                 }
             }
         }
-        if agora >= self.proxima {
-            let _ = self.pedir.try_send(sessao);
+        if valor.is_none() {
+            self.pendente = None;
+        }
+        if self.pendente.is_some() || agora >= self.proxima {
+            if self.pedir.try_send((sessao, self.pendente)).is_ok() {
+                self.pendente = None;
+            }
             self.proxima = agora + Duration::from_millis(500);
         }
         valor
@@ -91,6 +115,16 @@ fn normaliza_brilho_do_monitor() {
     assert_eq!(percentual(0, 0, 0), None);
     assert_eq!(percentual(5, 4, 99), None);
     assert_eq!(percentual(0, 101, 100), None);
+}
+
+#[test]
+fn alvo_respeita_limites_do_dispositivo() {
+    assert_eq!(nativo(10, 110, 0.5), Some(60));
+    assert_eq!(nativo(10, 110, -1.), Some(10));
+    assert_eq!(nativo(10, 110, 1.8), Some(110));
+    assert_eq!(nativo(0, 255, 0.5), Some(128));
+    assert_eq!(nativo(5, 5, 0.), None);
+    assert_eq!(nativo(0, 100, f32::NAN), None);
 }
 
 use crate::{render::Tela, volume};
@@ -145,9 +179,27 @@ struct Hud {
 
 thread_local! {static HUD:RefCell<Hud>=RefCell::new(Hud::default());}
 
+pub fn brilho() -> Option<f32> {
+    HUD.with_borrow(|h| h.estado.brilho.map(|b| b as f32 / 100.))
+}
+
+/// Consolida o arraste em um único ajuste por ciclo de leitura (200 ms).
+pub fn definir_brilho(n: f32) {
+    HUD.with_borrow_mut(|h| {
+        if n.is_finite() && h.visivel && h.estado.brilho.is_some() {
+            if let Some(m) = &mut h.monitor {
+                m.pendente = Some(n.clamp(0., 1.));
+            }
+        }
+    });
+}
+
 pub fn atualizar(visivel: bool) {
     HUD.with_borrow_mut(|h| {
         if !visivel {
+            if let Some(m) = &mut h.monitor {
+                m.pendente = None;
+            }
             h.visivel = false;
             h.estado = Estado::default();
             return;
