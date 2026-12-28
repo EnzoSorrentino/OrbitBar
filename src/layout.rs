@@ -19,6 +19,7 @@ pub struct Capsula {
     pub x: f32,
     pub largura: f32,
     pub compacta: f32,
+    pub nivel: f32,
 }
 #[derive(Default, Clone)]
 pub struct Layout {
@@ -54,6 +55,7 @@ impl Layout {
         let progresso = progresso.clamp(0., 1.);
         let mut itens = Vec::new();
         let mut total = 0.;
+        let mut altura = 0_f32;
         let mut reserva = 0_f32;
         let mut compacta = 0.;
 
@@ -75,11 +77,14 @@ impl Layout {
             reserva = reserva.max(PAINEL - largura);
             compacta += largura;
             let original = largura;
-            let largura = if modulo == painel {
-                largura + (PAINEL - largura) * progresso
+            let animado = crate::painel::nivel(modulo);
+            let nivel = if modulo == painel && progresso != animado.min(1.) {
+                progresso
             } else {
-                largura
+                animado
             };
+            altura = altura.max(nivel);
+            let largura = largura + (PAINEL - largura) * nivel.min(1.);
             if total > 0. {
                 total += INTERVALO;
             }
@@ -88,6 +93,7 @@ impl Layout {
                 x: total,
                 largura,
                 compacta: original,
+                nivel,
             });
             total += largura;
         }
@@ -98,6 +104,7 @@ impl Layout {
                 x: 0.,
                 largura: total,
                 compacta: total,
+                nivel: 0.,
             });
         }
         // A escala permanece estável durante a expansão, inclusive em telas estreitas.
@@ -110,7 +117,7 @@ impl Layout {
         Self {
             itens,
             escala,
-            base: (EXTRA * progresso * escala).round() / escala,
+            base: (EXTRA * altura * escala).round() / escala,
             progresso,
         }
     }
@@ -121,6 +128,9 @@ impl Layout {
             .itens
             .iter()
             .find(|c| x >= c.x && x < c.x + c.largura)?;
+        if c.nivel > 0.1 && c.modulo != crate::painel::MODULO.get() {
+            return None;
+        }
         let local = x - c.x;
         let dx = local - local.clamp(18., c.largura - 18.);
         if dx * dx + (y - 18.).powi(2) > 324. {
