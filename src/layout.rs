@@ -70,7 +70,7 @@ impl Layout {
                 "Mídia" if midia => (Midia, 240.),
                 "Notificações" if avisos => (Notificacoes, 88.),
                 "Sistema" => (Volume, crate::sistema::largura()),
-                "Uso" if uso => (Uso, 100.),
+                "Uso" if uso => (Uso, crate::indicador::largura()),
                 "Relógio" => (Relogio, if avisos { 142. } else { 114. }),
                 _ => continue,
             };
