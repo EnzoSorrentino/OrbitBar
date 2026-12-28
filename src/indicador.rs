@@ -75,7 +75,7 @@ fn protocolo(mut entrada: impl Write, saida: impl Read) -> Option<Limites> {
         }
         None
     };
-    entrada.write_all(br#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"orbitbar","title":"OrbitBar","version":"0.5.0-alpha.1"}}}
+    entrada.write_all(br#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"orbitbar","title":"OrbitBar","version":"0.5.0-alpha.2"}}}
 "#).ok()?;
     resposta(1.)?;
     entrada
