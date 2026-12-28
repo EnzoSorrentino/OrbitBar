@@ -21,6 +21,7 @@ enum Previa {
 thread_local! {
     static PREVIA: Cell<Option<Previa>> = const { Cell::new(None) };
     static BLOQUEIO: Cell<Option<POINT>> = const { Cell::new(None) };
+    static IGNORAR_SOLTURA: Cell<bool> = const { Cell::new(false) };
 }
 
 fn alvo(acao: Option<Acao>) -> Option<Modulo> {
@@ -120,6 +121,12 @@ pub unsafe fn timer(hwnd: HWND) {
                 bloquear(hwnd);
                 return;
             }
+            // A prévia não retira o foco da área de trabalho.
+            if GetAsyncKeyState(VK_ESCAPE as i32) < 0 {
+                bloquear(hwnd);
+                painel::mudar(hwnd, false);
+                return;
+            }
             if painel::NIVEL.get() < 1. {
                 return;
             }
@@ -212,6 +219,11 @@ fn insercao(l: &Layout, origem: Modulo, x: f32, y: f32) -> Option<(Modulo, bool)
 
 pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) -> bool {
     apontar(hwnd, msg, dados);
+    if msg == WM_LBUTTONDOWN {
+        IGNORAR_SOLTURA.set(false);
+    } else if msg == WM_LBUTTONUP && IGNORAR_SOLTURA.take() {
+        return true;
+    }
     let px = dados as i16 as i32;
     let py = (dados >> 16) as i16 as i32;
     if msg == WM_LBUTTONDOWN && recolhido() {
@@ -269,6 +281,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) -> bool {
         return gesto.movendo;
     }
     cancelar(hwnd);
+    IGNORAR_SOLTURA.set(false);
     if let Some((alvo, depois)) = gesto.destino {
         let mut cfg = config::atual();
         if mover(&mut cfg.ordem, gesto.origem, alvo, depois) {
@@ -290,6 +303,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: LPARAM) -> bool {
 pub unsafe fn cancelar(hwnd: HWND) {
     bloquear(hwnd);
     if ARRASTE.take().is_some() {
+        IGNORAR_SOLTURA.set(true);
         if GetCapture() == hwnd {
             ReleaseCapture();
         }
