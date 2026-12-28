@@ -90,3 +90,107 @@ unsafe fn aplicar_microfone(e: &IMMDeviceEnumerator, anterior: &Entrada) -> Resu
     }
     Ok(())
 }
+unsafe fn executavel(pid: u32) -> Option<String> {
+    let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    if proc.is_null() {
+        return None;
+    }
+    let mut nome = vec![0u16; 32768];
+    let mut n = nome.len() as u32;
+    let ok = QueryFullProcessImageNameW(proc, 0, nome.as_mut_ptr(), &mut n);
+    CloseHandle(proc);
+    if ok == 0 {
+        return None;
+    }
+    String::from_utf16(&nome[..n as usize])
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+struct Grupo {
+    nome: String,
+    controles: Vec<ISimpleAudioVolume>,
+}
+type Grupos = BTreeMap<String, Grupo>;
+
+// Várias sessões de um mesmo executável, como abas do navegador, compartilham o controle.
+// O identificador inclui a saída física para impedir que um arraste atravesse dispositivos.
+unsafe fn grupos(e: &IMMDeviceEnumerator) -> Result<Grupos> {
+    let dispositivo = e.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+    let saida = identificar(&dispositivo)?;
+    let manager: IAudioSessionManager2 = dispositivo.Activate(CLSCTX_ALL, None)?;
+    let lista = manager.GetSessionEnumerator()?;
+    let mut grupos = Grupos::new();
+    for i in 0..lista.GetCount()? {
+        let Ok(s) = lista.GetSession(i) else { continue };
+        let Ok(estado) = s.GetState() else { continue };
+        if estado == AudioSessionStateExpired {
+            continue;
+        }
+        let (Ok(ctrl), Ok(volume)) = (
+            s.cast::<IAudioSessionControl2>(),
+            s.cast::<ISimpleAudioVolume>(),
+        ) else {
+            continue;
+        };
+        let (chave, nome) = if ctrl.IsSystemSoundsSession().0 == 0 {
+            ("@sistema".into(), "Sons do sistema".into())
+        } else {
+            let Some(caminho) = ctrl.GetProcessId().ok().and_then(|p| executavel(p)) else {
+                continue;
+            };
+            (caminho.to_lowercase(), crate::janelas::nome(&caminho))
+        };
+        grupos
+            .entry(format!("{saida}|{chave}"))
+            .or_insert_with(|| Grupo {
+                nome,
+                controles: Vec::new(),
+            })
+            .controles
+            .push(volume);
+    }
+    Ok(grupos)
+}
+fn normalizar(v: f32) -> Option<f32> {
+    v.is_finite().then(|| v.clamp(0., 1.))
+}
+// O nível de uma aplicação é o máximo das sessões válidas. Só está em mudo se todas estão.
+fn resumir(valores: impl Iterator<Item = (f32, bool)>) -> Option<(f32, bool)> {
+    valores
+        .filter_map(|(v, m)| Some((normalizar(v)?, m)))
+        .reduce(|a, b| (a.0.max(b.0), a.1 && b.1))
+}
+unsafe fn listar(grupos: &Grupos) -> Vec<App> {
+    let mut apps: Vec<_> = grupos
+        .iter()
+        .filter_map(|(id, g)| {
+            let (volume, mudo) =
+                resumir(g.controles.iter().filter_map(|c| {
+                    Some((c.GetMasterVolume().ok()?, c.GetMute().ok()?.as_bool()))
+                }))?;
+            Some(App {
+                id: id.clone(),
+                nome: g.nome.clone(),
+                volume,
+                mudo,
+            })
+        })
+        .collect();
+    apps.sort_by_key(|a| a.nome.to_lowercase());
+    apps
+}
+#[test]
+fn nivel_por_aplicativo() {
+    assert_eq!(resumir([].into_iter()), None);
+    assert_eq!(
+        resumir([(0.4, false), (0.8, true)].into_iter()),
+        Some((0.8, false))
+    );
+    assert_eq!(
+        resumir([(f32::NAN, false), (0.3, true)].into_iter()),
+        Some((0.3, true))
+    );
+    assert_eq!(normalizar(-1.), Some(0.));
+    assert_eq!(normalizar(1.2), Some(1.));
+}
