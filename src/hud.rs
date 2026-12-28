@@ -183,6 +183,31 @@ pub fn brilho() -> Option<f32> {
     HUD.with_borrow(|h| h.estado.brilho.map(|b| b as f32 / 100.))
 }
 
+/// O estado de economia pode existir mesmo sem bateria em versões recentes do Windows.
+pub fn economia() -> Option<bool> {
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut estado: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
+    if unsafe { GetSystemPowerStatus(&mut estado) } == 0 {
+        return None;
+    }
+    match estado.SystemStatusFlag {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
+}
+
+#[test]
+#[ignore = "Consulta o monitor principal e o estado de energia sem alterar o sistema"]
+fn diagnostico_brilho_e_energia() {
+    let leitura = consultar_brilho(None);
+    println!(
+        "Brilho DDC/CI em % {leitura:?}, economia de energia {:?}",
+        economia()
+    );
+    assert!(leitura.is_none_or(|valor| valor <= 100));
+}
+
 /// Consolida o arraste em um único ajuste por ciclo de leitura (200 ms).
 pub fn definir_brilho(n: f32) {
     HUD.with_borrow_mut(|h| {
