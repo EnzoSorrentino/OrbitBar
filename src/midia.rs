@@ -239,6 +239,9 @@ fn executar(s: &Sessao, esperada: &Faixa, cmd: Comando) -> windows::core::Result
     let info = s.GetPlaybackInfo()?;
     let controles = info.Controls()?;
     let tocando = info.PlaybackStatus()? == Status::Playing;
+    if matches!(cmd, Comando::Alternar) && tocando != esperada.tocando {
+        return Ok(false);
+    }
     match cmd {
         Comando::Aleatorio if controles.IsShuffleEnabled()? => {
             let valor = info.IsShuffleActive()?.Value()?;
@@ -441,6 +444,9 @@ impl Player {
                         || faixa.selecionado != selecionado
                         || faixa.titulo != proxima.titulo
                         || faixa.artista != proxima.artista
+                        || faixa.aleatorio != proxima.aleatorio
+                        || faixa.repetir != proxima.repetir
+                        || faixa.tocando != proxima.tocando
                     {
                         revisao = revisao.wrapping_add(1);
                     }
