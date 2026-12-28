@@ -88,3 +88,125 @@ fn lrc_ignora_tempos_invalidos_e_respeita_pausas() {
     let l = Letra::ler("[00:00]A\n[01:00]\n[01:02]B\n[offset:-100]").unwrap();
     assert_eq!(l.janela(60.1), ["A", "", "B"]);
 }
+
+use std::{
+    cell::RefCell,
+    fs::{self, File},
+    io::Read,
+    sync::{
+        mpsc::{sync_channel, SyncSender},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+
+fn nome(artista: &str, titulo: &str) -> Option<String> {
+    let titulo = titulo.trim();
+    if titulo.is_empty() {
+        return None;
+    }
+    let artista = artista.trim();
+    let base = if artista.is_empty() {
+        titulo.to_owned()
+    } else {
+        format!("{artista} - {titulo}")
+    };
+    let base = base.replace(|c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c), "_");
+    let mut base = base.trim_end_matches(['.', ' ']).to_owned();
+    if base.is_empty() {
+        return None;
+    }
+    let primeiro = base.split('.').next()?.trim_end().to_ascii_uppercase();
+    let serial = primeiro
+        .strip_prefix("COM")
+        .or_else(|| primeiro.strip_prefix("LPT"));
+    if matches!(
+        primeiro.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || serial.is_some_and(|s| s.chars().count() == 1 && "0123456789¹²³".contains(s))
+    {
+        base.insert(0, '_');
+    }
+    base.push_str(".lrc");
+    (base.encode_utf16().count() <= 255).then_some(base)
+}
+fn local(nome: &str) -> Option<Letra> {
+    let pasta = std::env::current_exe().ok()?.with_file_name("letras");
+    if !fs::symlink_metadata(&pasta).ok()?.is_dir() {
+        return None;
+    }
+    let arquivo = pasta.join(nome);
+    let meta = fs::symlink_metadata(&arquivo).ok()?;
+    const MAX: u64 = 512 * 1024;
+    if !meta.is_file() || meta.len() > MAX {
+        return None;
+    }
+    let mut texto = String::new();
+    File::open(arquivo)
+        .ok()?
+        .take(MAX + 1)
+        .read_to_string(&mut texto)
+        .ok()?;
+    if texto.len() > MAX as usize {
+        return None;
+    }
+    Letra::ler(&texto)
+}
+
+struct Cache {
+    pedir: SyncSender<String>,
+    resultado: Arc<Mutex<(String, Option<Letra>)>>,
+    pedido: Option<(String, Instant)>,
+}
+impl Cache {
+    fn iniciar() -> Self {
+        let (pedir, fila) = sync_channel::<String>(1);
+        let resultado = Arc::new(Mutex::new((String::new(), None)));
+        let destino = resultado.clone();
+        let _ = std::thread::Builder::new()
+            .name("letras".into())
+            .spawn(move || {
+                while let Ok(nome) = fila.recv() {
+                    let letra = local(&nome);
+                    if let Ok(mut dados) = destino.lock() {
+                        *dados = (nome, letra);
+                    }
+                }
+            });
+        Self {
+            pedir,
+            resultado,
+            pedido: None,
+        }
+    }
+    fn consultar(&mut self, nome: String, posicao: f64) -> Option<[String; 3]> {
+        if self
+            .pedido
+            .as_ref()
+            .is_none_or(|(n, t)| n != &nome || t.elapsed() >= Duration::from_secs(2))
+            && self.pedir.try_send(nome.clone()).is_ok()
+        {
+            self.pedido = Some((nome.clone(), Instant::now()));
+        }
+        let dados = self.resultado.lock().ok()?;
+        if dados.0 != nome {
+            return None;
+        }
+        Some(dados.1.as_ref()?.janela(posicao))
+    }
+}
+thread_local! {static CACHE:RefCell<Cache>=RefCell::new(Cache::iniciar());}
+
+pub fn linhas(f: &crate::midia::Faixa) -> Option<[String; 3]> {
+    let posicao = f.posicao.filter(|t| t.is_finite() && *t >= 0.)?;
+    let arquivo = nome(&f.artista, &f.titulo)?;
+    CACHE.with_borrow_mut(|c| c.consultar(arquivo, posicao))
+}
+#[test]
+fn lrc_nome_local_sem_caminhos() {
+    assert_eq!(nome("A", "B").as_deref(), Some("A - B.lrc"));
+    assert_eq!(nome("", "CON").as_deref(), Some("_CON.lrc"));
+    assert_eq!(nome("", r"A/B:C\D?").as_deref(), Some("A_B_C_D_.lrc"));
+    assert!(nome("A", "").is_none());
+    assert!(nome("", "..").is_none());
+}
