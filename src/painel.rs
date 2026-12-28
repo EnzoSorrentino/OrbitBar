@@ -439,3 +439,33 @@ pub unsafe fn contexto_apps(hwnd: HWND) -> bool {
         false
     }
 }
+#[test]
+fn troca_entre_paineis_sem_colisao() {
+    use crate::layout::Layout;
+    MODULO.set(Modulo::Relogio);
+    let mut origem = [0.; 7];
+    origem[Modulo::Apps as usize] = 1.;
+    let m = Transicao {
+        inicio: Instant::now(),
+        origem,
+        aberto: true,
+    };
+    for h in [36, 45, 54] {
+        for n in 0..=30 {
+            let niveis = m.niveis(n as f32 / 100., Modulo::Relogio);
+            NIVEIS.set(niveis);
+            let l = Layout::expandido(1200, h, true, true, nivel(Modulo::Relogio));
+            for par in l.itens.windows(2) {
+                assert!((par[1].x - par[0].x - par[0].largura - 6.).abs() < 0.01);
+            }
+            assert!(l.base > 100.);
+            assert!(l.base < 254.);
+            assert!(l
+                .itens
+                .iter()
+                .all(|c| c.x >= 0. && (c.x + c.largura) * l.escala <= 1200.));
+        }
+    }
+    MODULO.set(Modulo::Midia);
+    NIVEIS.set([0.; 7]);
+}
