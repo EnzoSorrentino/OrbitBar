@@ -70,3 +70,166 @@ impl Adaptador {
         }
     }
 }
+
+use std::{
+    collections::HashMap,
+    ptr::{null, null_mut},
+};
+use windows_sys::Win32::System::Performance::*;
+
+struct Contadores {
+    consulta: isize,
+    motores: Option<isize>,
+    memoria: Option<isize>,
+    anterior: bool,
+}
+impl Drop for Contadores {
+    fn drop(&mut self) {
+        unsafe {
+            PdhCloseQuery(self.consulta);
+        }
+    }
+}
+impl Contadores {
+    fn abrir() -> Option<Self> {
+        let mut consulta = 0;
+        if unsafe { PdhOpenQueryW(null(), 0, &mut consulta) } != 0 {
+            return None;
+        }
+        let adicionar = |nome: &str| {
+            let chave: Vec<_> = nome.encode_utf16().chain([0]).collect();
+            let mut h = 0;
+            (unsafe { PdhAddEnglishCounterW(consulta, chave.as_ptr(), 0, &mut h) } == 0)
+                .then_some(h)
+        };
+        Some(Self {
+            consulta,
+            motores: adicionar(r"\GPU Engine(*)\Utilization Percentage"),
+            memoria: adicionar(r"\GPU Adapter Memory(*)\Dedicated Usage"),
+            anterior: false,
+        })
+    }
+    fn ler(&mut self, chave: &str) -> (Option<u32>, Option<u64>) {
+        let previa = self.anterior;
+        self.anterior = unsafe { PdhCollectQueryData(self.consulta) == 0 };
+        if !self.anterior {
+            return (None, None);
+        }
+        let uso = if previa {
+            self.motores
+                .and_then(amostras)
+                .and_then(|dados| ocupacao(chave, dados))
+        } else {
+            None
+        };
+        let memoria = self.memoria.and_then(amostras).and_then(|itens| {
+            itens
+                .into_iter()
+                .find(|(nome, _)| nome == chave)
+                .map(|(_, v)| v as u64)
+        });
+        (uso, memoria)
+    }
+}
+
+fn amostras(contador: isize) -> Option<Vec<(String, f64)>> {
+    let (mut bytes, mut n) = (0, 0);
+    unsafe {
+        if PdhGetFormattedCounterArrayW(contador, PDH_FMT_DOUBLE, &mut bytes, &mut n, null_mut())
+            != PDH_MORE_DATA
+        {
+            return None;
+        }
+        // Instâncias de processos podem surgir entre a consulta de tamanho e a leitura.
+        for _ in 0..3 {
+            if !(1..=16 * 1024 * 1024).contains(&bytes) {
+                return None;
+            }
+            let mut memoria = vec![0u64; (bytes as usize).div_ceil(8)];
+            let ptr = memoria.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+            let status =
+                PdhGetFormattedCounterArrayW(contador, PDH_FMT_DOUBLE, &mut bytes, &mut n, ptr);
+            if status == PDH_MORE_DATA {
+                continue;
+            }
+            if status != 0
+                || n as usize
+                    > memoria.len() * 8 / std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>()
+            {
+                return None;
+            }
+            let itens = std::slice::from_raw_parts(ptr, n as usize);
+            return Some(
+                itens
+                    .iter()
+                    .filter_map(|item| {
+                        if item.szName.is_null()
+                            || !matches!(
+                                item.FmtValue.CStatus,
+                                PDH_CSTATUS_NEW_DATA | PDH_CSTATUS_VALID_DATA
+                            )
+                        {
+                            return None;
+                        }
+                        let valor = item.FmtValue.Anonymous.doubleValue;
+                        if !valor.is_finite() || valor < 0. {
+                            return None;
+                        }
+                        let nome = windows::core::PWSTR(item.szName).to_string().ok()?;
+                        Some((nome.to_ascii_lowercase(), valor))
+                    })
+                    .collect(),
+            );
+        }
+    }
+    None
+}
+
+// O Gerenciador de Tarefas representa a GPU pelo motor mais ocupado.
+// Somar motores independentes inflaria o percentual quando trabalham em paralelo.
+fn ocupacao(chave: &str, itens: Vec<(String, f64)>) -> Option<u32> {
+    let mut motores = HashMap::<u32, f64>::new();
+    for (nome, v) in itens {
+        let Some((_, id)) = nome.split_once("_luid_") else {
+            continue;
+        };
+        let Some(sufixo) = id.strip_prefix(chave.strip_prefix("luid_")?) else {
+            continue;
+        };
+        let Some(motor) = sufixo
+            .strip_prefix("_eng_")
+            .and_then(|s| s.split('_').next())
+            .and_then(|s| s.parse().ok())
+        else {
+            continue;
+        };
+        *motores.entry(motor).or_default() += v;
+    }
+    motores
+        .into_values()
+        .reduce(f64::max)
+        .map(|v| v.round().min(100.) as u32)
+}
+
+#[test]
+fn separa_placas_e_motores() {
+    let id = "luid_0x00000000_0x00000001_phys_0";
+    let uma = |pid: u32, motor: u32, v: f64| (format!("pid_{pid}_{id}_eng_{motor}_engtype_3d"), v);
+    assert_eq!(ocupacao(id, vec![]), None);
+    assert_eq!(ocupacao(id, vec![uma(1, 0, 0.)]), Some(0));
+    assert_eq!(
+        ocupacao(
+            id,
+            vec![
+                uma(1, 0, 13.),
+                uma(2, 0, 24.),
+                uma(2, 1, 30.),
+                (
+                    "pid_1_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3d".into(),
+                    80.
+                )
+            ]
+        ),
+        Some(37)
+    );
+}
