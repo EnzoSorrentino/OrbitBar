@@ -134,6 +134,62 @@ impl Tela {
         }
     }
 
+    /// Luz difusa da capa, recortada pelo mesmo contorno da cápsula.
+    pub fn halo(&self, x: f32, y: f32, w: f32, h: f32, cor: u32, nivel: f32) {
+        let [_, r, g, b] = cor.to_be_bytes();
+        let tom = |a: f32| D2D1_COLOR_F {
+            r: r as f32 / 255.,
+            g: g as f32 / 255.,
+            b: b as f32 / 255.,
+            a,
+        };
+        let pontos = [
+            D2D1_GRADIENT_STOP {
+                position: 0.,
+                color: tom(0.26),
+            },
+            D2D1_GRADIENT_STOP {
+                position: 1.,
+                color: tom(0.),
+            },
+        ];
+        unsafe {
+            let Ok(cores) = self.alvo.CreateGradientStopCollection(
+                &pontos,
+                D2D1_GAMMA_2_2,
+                D2D1_EXTEND_MODE_CLAMP,
+            ) else {
+                return;
+            };
+            let prop = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                center: D2D_POINT_2F {
+                    x: x + 55.,
+                    y: y + 40.,
+                },
+                gradientOriginOffset: Default::default(),
+                radiusX: w * 0.91,
+                radiusY: h * 0.76,
+            };
+            let Ok(luz) = self.alvo.CreateRadialGradientBrush(&prop, None, &cores) else {
+                return;
+            };
+            luz.SetOpacity(self.pincel.GetOpacity() * nivel.clamp(0., 1.));
+            let raio = 18. + 6. * nivel;
+            self.alvo.FillRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: D2D_RECT_F {
+                        left: x,
+                        top: y,
+                        right: x + w,
+                        bottom: y + h,
+                    },
+                    radiusX: raio,
+                    radiusY: raio,
+                },
+                &luz,
+            );
+        }
+    }
     fn fonte(&self, tam: f32, negrito: bool, simbolo: bool) -> Result<IDWriteTextFormat> {
         let chave = (tam.to_bits(), negrito, simbolo);
         if let Some(fonte) = self.fontes.borrow().get(&chave) {
