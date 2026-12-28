@@ -4,30 +4,55 @@ use windows_sys::Win32::{
     Foundation::HWND, Graphics::Gdi::InvalidateRect, UI::WindowsAndMessaging::*,
 };
 
-const DURACAO: f32 = 0.250;
+const DURACAO: f32 = 0.30;
+// Resposta de uma mola amortecida. Normalizar o último quadro evita deriva.
+fn mola(t: f32) -> f32 {
+    let resposta = |s: f32| 1. - (-24. * s).exp() * ((20. * s).cos() + 1.2 * (20. * s).sin());
+    resposta(t.clamp(0., DURACAO)) / resposta(DURACAO)
+}
 #[derive(Copy, Clone)]
 struct Transicao {
     inicio: Instant,
-    origem: f32,
+    origem: [f32; 7],
     aberto: bool,
 }
 impl Transicao {
-    fn valor(self, segundos: f32) -> f32 {
-        let destino = if self.aberto { 1. } else { 0. };
-        let t = (segundos / DURACAO).clamp(0., 1.);
-        self.origem + (destino - self.origem) * t * t * (3. - 2. * t)
+    fn niveis(self, segundos: f32, ativo: Modulo) -> [f32; 7] {
+        let f = mola(segundos);
+        std::array::from_fn(|i| {
+            let alvo = if self.aberto && i == ativo as usize {
+                1.
+            } else {
+                0.
+            };
+            if segundos >= DURACAO {
+                alvo
+            } else {
+                (self.origem[i] + (alvo - self.origem[i]) * f).max(0.)
+            }
+        })
     }
 }
 thread_local! {
     pub static MODULO:Cell<Modulo>=const{Cell::new(Modulo::Midia)};
+    static NIVEIS:Cell<[f32;7]>=const{Cell::new([0.;7])};
     static MOVIMENTO:Cell<Option<Transicao>>=const{Cell::new(None)};
     pub static NIVEL:Cell<f32>=const{Cell::new(0.)};
 }
 
+pub fn nivel(modulo: Modulo) -> f32 {
+    NIVEIS.get()[modulo as usize]
+}
 pub unsafe fn expandir(hwnd: HWND, modulo: Modulo) {
+    prever(hwnd, modulo);
+    SetFocus(hwnd);
+}
+pub unsafe fn prever(hwnd: HWND, modulo: Modulo) {
     if MODULO.get() != modulo {
-        cancelar(hwnd);
+        cancelar_arraste();
         MODULO.set(modulo);
+        MOVIMENTO.set(None);
+        NIVEL.set(nivel(modulo));
     }
     if modulo == Modulo::Apps {
         crate::apps::preparar();
@@ -46,12 +71,10 @@ pub unsafe fn mudar(hwnd: HWND, abrir: bool) {
     }
     MOVIMENTO.set(Some(Transicao {
         inicio: Instant::now(),
-        origem: NIVEL.get(),
+        origem: NIVEIS.get(),
         aberto: abrir,
     }));
-    if abrir {
-        SetFocus(hwnd);
-    } else {
+    if !abrir {
         cancelar_arraste();
     }
     SetTimer(hwnd, 4, 15, None);
@@ -59,14 +82,15 @@ pub unsafe fn mudar(hwnd: HWND, abrir: bool) {
 pub unsafe fn atualizar(hwnd: HWND) {
     if let Some(m) = MOVIMENTO.get() {
         let dt = m.inicio.elapsed().as_secs_f32();
+        let niveis = m.niveis(dt, MODULO.get());
+        NIVEIS.set(niveis);
+        NIVEL.set(nivel(MODULO.get()).min(1.));
         if dt >= DURACAO {
             KillTimer(hwnd, 4);
             NIVEL.set(if m.aberto { 1. } else { 0. });
             if !m.aberto {
                 MOVIMENTO.set(None);
             }
-        } else {
-            NIVEL.set(m.valor(dt));
         }
         InvalidateRect(hwnd, std::ptr::null(), 0);
     }
@@ -74,6 +98,7 @@ pub unsafe fn atualizar(hwnd: HWND) {
 pub unsafe fn cancelar(hwnd: HWND) {
     cancelar_arraste();
     MOVIMENTO.set(None);
+    NIVEIS.set([0.; 7]);
     NIVEL.set(0.);
     KillTimer(hwnd, 4);
 }
@@ -82,14 +107,21 @@ pub unsafe fn cancelar(hwnd: HWND) {
 fn reverte_sem_salto() {
     let mut m = Transicao {
         inicio: Instant::now(),
-        origem: 0.,
+        origem: [0.; 7],
         aberto: true,
     };
-    assert_eq!(m.valor(0.25), 1.);
-    m.origem = m.valor(0.125);
+    let a = Modulo::Apps;
+    let b = Modulo::Uso;
+    let nivel = m.niveis(0.09, a);
+    assert!(nivel[a as usize] > 0.5);
+    m.origem = nivel;
+    assert_eq!(m.niveis(0., b), nivel);
+    let meio = m.niveis(0.05, b);
+    assert!(meio[a as usize] > 0. && meio[b as usize] > 0.);
+    assert_eq!(m.niveis(DURACAO, b)[b as usize], 1.);
     m.aberto = false;
-    assert_eq!(m.valor(0.), 0.5);
-    assert_eq!(m.valor(0.25), 0.);
+    assert_eq!(m.niveis(DURACAO, b), [0.; 7]);
+    assert!((1.0..1.03).contains(&mola(0.16)));
 }
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 
@@ -313,7 +345,7 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, dados: isize) -> bool {
         }
         return false;
     }
-    if progresso < 1. {
+    if progresso < 1. || (nivel(MODULO.get()) - 1.).abs() > 0.005 {
         if msg == WM_LBUTTONUP {
             mudar(hwnd, false);
         }
