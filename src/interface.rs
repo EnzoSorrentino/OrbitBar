@@ -471,10 +471,31 @@ fn composicao_em_tres_escalas() {
 }
 #[test]
 fn paineis_sem_midia_em_tres_escalas() {
+    validar_paineis(false)
+}
+#[test]
+fn painel_de_midia_em_tres_escalas() {
+    validar_paineis(true)
+}
+#[cfg(test)]
+fn validar_paineis(midia: bool) {
     unsafe {
         let mut cfg = crate::config::Config::default();
         cfg.uso = 1;
-        cfg.ativos.retain(|m| m != "Mídia");
+        if !midia {
+            cfg.ativos.retain(|m| m != "Mídia");
+        }
+        let faixa = Faixa {
+            titulo: "Teste de título extenso para conferir o recorte".into(),
+            artista: "Artista".into(),
+            player: "Player".into(),
+            players: vec!["A".into(), "B".into()],
+            capa: Some(vec![40u8, 120, 230, 255].repeat(192 * 192).into()),
+            repetir: Some(1),
+            aleatorio: Some(true),
+            alternar: true,
+            ..Default::default()
+        };
         crate::config::aplicar(cfg);
         crate::uso::atualizar();
         let dc = CreateCompatibleDC(std::ptr::null_mut());
@@ -501,20 +522,18 @@ fn paineis_sem_midia_em_tres_escalas() {
             );
             assert!(!bitmap.is_null());
             let ant = SelectObject(dc, bitmap);
-            for modulo in [Modulo::Volume, Modulo::Relogio, Modulo::Uso] {
+            let modulos: &[Modulo] = if midia {
+                &[Modulo::Midia]
+            } else {
+                &[Modulo::Volume, Modulo::Relogio, Modulo::Uso]
+            };
+            for &modulo in modulos {
                 crate::painel::MODULO.set(modulo);
-                let l = Layout::expandido(w, altura, false, true, 1.);
+                let l = Layout::expandido(w, altura, midia, true, 1.);
                 let c = l.itens.iter().find(|c| c.modulo == modulo).unwrap();
                 assert_eq!(c.largura, layout::PAINEL);
                 render::desenhar(dc, w, h, l.escala, |t| {
-                    conteudo(
-                        t,
-                        &l,
-                        &Faixa::default(),
-                        crate::indicador::valor(),
-                        true,
-                        agora,
-                    )
+                    conteudo(t, &l, &faixa, crate::indicador::valor(), true, agora)
                 })
                 .unwrap();
                 GdiFlush();
@@ -522,6 +541,10 @@ fn paineis_sem_midia_em_tres_escalas() {
                 let pixel = |x: f32, y: f32| {
                     pixels[((y * l.escala) as i32 * w + ((c.x + x) * l.escala) as i32) as usize]
                 };
+                if midia {
+                    assert_eq!(pixel(60., 50.) & 0xffffff, 0xe67828);
+                    assert_ne!(pixel(10., 60.), pixel(10., 215.));
+                }
                 assert_eq!(pixel(-3., 80.) >> 24, 0);
                 assert!(pixel(170., 80.) >> 24 >= 240);
                 assert!(pixels[..(w * altura * 2) as usize]
