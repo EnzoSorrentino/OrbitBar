@@ -4,6 +4,7 @@ mod apps;
 mod config;
 mod configuracao;
 mod desktop;
+mod espectro;
 mod gestos;
 mod hud;
 mod icones;
@@ -11,6 +12,7 @@ mod indicador;
 mod interface;
 mod janelas;
 mod layout;
+mod letras;
 mod midia;
 mod notificacoes;
 mod painel;
@@ -208,6 +210,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_SHOWWINDOW if tecla == 0 => {
             gestos::cancelar(hwnd);
             hud::atualizar(false);
+            espectro::atualizar(false);
             painel::cancelar(hwnd);
         }
         WM_TIMER if tecla == 4 => painel::atualizar(hwnd),
@@ -245,6 +248,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_MOUSEMOVE | WM_LBUTTONUP | 0x02a3 => acoes::mouse(hwnd, msg, dados),
 
         WM_DESTROY => {
+            espectro::atualizar(false);
             desktop::parar();
             KillTimer(hwnd, 1);
             KillTimer(hwnd, 2);
