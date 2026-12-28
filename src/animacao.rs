@@ -37,3 +37,90 @@ fn limites() {
     assert_eq!(passo(9, true), 9);
     assert_eq!(passo(0, false), 0);
 }
+use crate::layout::{Layout, Modulo};
+use std::time::Instant;
+#[derive(Default)]
+struct Fluxo {
+    anterior: Layout,
+    inicio: Option<Instant>,
+}
+thread_local! {static FLUXO:RefCell<Fluxo>=RefCell::new(Fluxo::default());}
+#[derive(Default)]
+pub struct Entrada {
+    novos: Vec<Modulo>,
+    pub saindo: Vec<(f32, f32)>,
+    pub fase: f32,
+    pub animando: bool,
+}
+impl Entrada {
+    pub fn alfa(&self, id: Modulo) -> f32 {
+        if self.novos.contains(&id) {
+            suave((self.fase - 0.45) / 0.55)
+        } else {
+            1.
+        }
+    }
+}
+fn suave(p: f32) -> f32 {
+    let t = p.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+fn mudou(a: &Layout, b: &Layout) -> bool {
+    !a.itens
+        .iter()
+        .map(|c| c.modulo)
+        .eq(b.itens.iter().map(|c| c.modulo))
+}
+pub fn fluxo(l: &mut Layout) -> Entrada {
+    FLUXO.with_borrow_mut(|f| {
+        crate::layout::ATUAL.with_borrow(|anterior| {
+            if mudou(anterior, l) {
+                f.anterior = anterior.clone();
+                f.inicio = Some(Instant::now());
+            }
+        });
+        let Some(t) = f.inicio else {
+            return Entrada::default();
+        };
+        let fase = t.elapsed().as_secs_f32() / 0.28;
+        if fase >= 1. || l.base > 0. || crate::painel::aberto() {
+            f.inicio = None;
+            return Entrada::default();
+        }
+        let mut quadro = Entrada {
+            fase,
+            animando: true,
+            ..Default::default()
+        };
+        let antes = &f.anterior;
+        let fator = antes.escala / l.escala;
+        for c in &mut l.itens {
+            if let Some(ant) = antes.itens.iter().find(|a| a.modulo == c.modulo) {
+                let origem = ant.x * fator;
+                c.x = origem + (c.x - origem) * suave((fase - 0.10) / 0.72);
+            } else {
+                quadro.novos.push(c.modulo);
+            }
+        }
+        for c in &antes.itens {
+            if !l.itens.iter().any(|a| a.modulo == c.modulo) {
+                quadro
+                    .saindo
+                    .push(((c.x + c.largura / 2.) * fator, c.largura * fator));
+            }
+        }
+        quadro
+    })
+}
+#[test]
+fn entrada_suave_e_seletiva() {
+    let mut q = Entrada {
+        novos: vec![Modulo::Midia],
+        ..Default::default()
+    };
+    assert_eq!(q.alfa(Modulo::Midia), 0.);
+    assert_eq!(q.alfa(Modulo::Uso), 1.);
+    q.fase = 1.;
+    assert_eq!(q.alfa(Modulo::Midia), 1.);
+    assert_eq!(suave(0.5), 0.5);
+}
