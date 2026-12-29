@@ -1,10 +1,14 @@
-# OrbitBar 0.4.0
+# OrbitBar 0.5.0
 
 Barra flutuante para a área de trabalho do Windows, escrita em Rust com Win32, Direct2D e DirectWrite. As cápsulas ficam centralizadas na parte inferior do monitor principal e se ocultam quando você usa outro aplicativo.
 
+## Novidades da versão 0.5.0
+
+As cápsulas aceitam reordenação por arraste e expansão opcional ao passar o mouse. O painel musical inclui seleção de player, visualizador da saída do Windows e letras LRC locais. O monitoramento combina CPU, RAM, GPU, rede, disco e limites do Codex. A Central de Controle reúne mixer por aplicativo, microfone, conexões e brilho em monitores compatíveis.
+
 ## Como começar
 
-1. Baixe o [executável portátil para Windows x64](https://github.com/EnzoSorrentino/OrbitBar/releases/download/v0.4.0/OrbitBar-v0.4.0-windows-x64.exe) e coloque-o em uma pasta onde você possa salvar arquivos.
+1. Baixe o [executável portátil para Windows x64](https://github.com/EnzoSorrentino/OrbitBar/releases/download/v0.5.0/OrbitBar-v0.5.0-windows-x64.exe) e coloque-o em uma pasta onde você possa salvar arquivos.
 2. Na primeira abertura, escolha os módulos, a ordem, os aplicativos fixados e um dos cinco temas. Clique em **Salvar e abrir barra**.
 3. Pressione **Win + D** para ver a área de trabalho. Clique com o botão direito na barra para configurar ou sair.
 
