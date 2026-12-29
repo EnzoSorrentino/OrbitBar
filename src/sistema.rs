@@ -256,9 +256,18 @@ pub fn compacto(t: &Tela, x: f32, branco: u32) {
 
 pub fn desenhar(t: &Tela, acento: u32) {
     let d = ler();
-    t.texto(21., 12., 210., 26., "Sistema", 17., true, BRANCO);
+    t.texto(
+        21.,
+        12.,
+        210.,
+        26.,
+        "Central de controle",
+        17.,
+        true,
+        BRANCO,
+    );
     t.simbolo(299., 10., 32., 32., "\u{e70d}", 13., CINZA);
-    let mut y = 45.;
+
     if let Some(n) = ARRASTE.get().or_else(volume::ler) {
         let w = n * TRILHO;
         t.simbolo(14., SOM_Y - 16., 32., 32., som(), 17., BRANCO);
@@ -277,50 +286,42 @@ pub fn desenhar(t: &Tela, acento: u32) {
             true,
             BRANCO,
         );
-        y = 90.;
     }
-    if let Some(nome) = d.saida.as_deref() {
-        t.simbolo(14., y, 32., 30., icone_saida(nome), 15., CINZA);
-        t.texto(52., y, 243., 30., nome, 13., true, BRANCO);
-        t.simbolo(299., y, 28., 30., "\u{e76c}", 11., CINZA);
-        y += 31.;
-    }
-    for (icone, rotulo, valor) in [
-        ("\u{e701}", "Wi-Fi", d.wifi.map(str::to_owned)),
-        ("\u{e702}", "Bluetooth", d.bluetooth.map(str::to_owned)),
-        (
-            "\u{e850}",
-            "Bateria",
-            d.bateria.map(|(n, c)| {
-                if c {
-                    format!("Carregando · {n}%")
+    for (i, nome) in [
+        "Mixer e microfone",
+        "Saída de áudio",
+        "Wi-Fi",
+        "Bluetooth",
+        "Energia e tela",
+        "Não Perturbe",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let x = 18. + (i % 2) as f32 * 155.;
+        let y = 92. + (i / 2) as f32 * 54.;
+        t.caixa(x, y, 150., 49., 10., 0xff202125);
+        t.texto(x + 11., y + 3., 131., 23., nome, 13., true, BRANCO);
+        let detalhe = match i {
+            0 => "Volume por aplicativo".into(),
+            1 => d.saida.clone().unwrap_or_else(|| "Escolher saída".into()),
+            2 => d.wifi.unwrap_or("Redes disponíveis").into(),
+            3 => d.bluetooth.unwrap_or("Dispositivos").into(),
+            4 => {
+                if let Some((n, _)) = d.bateria {
+                    format!("Bateria · {n}%")
+                } else if let Some(b) = crate::hud::brilho() {
+                    format!("Brilho · {:.0}%", 100. * b)
+                } else if crate::hud::economia() == Some(true) {
+                    "Economia ativada".into()
                 } else {
-                    format!("{n}%")
+                    "Ajustes de energia".into()
                 }
-            }),
-        ),
-    ] {
-        if let Some(v) = valor {
-            t.simbolo(14., y, 32., 30., icone, 15., CINZA);
-            t.texto(52., y, 105., 30., rotulo, 13., false, BRANCO);
-            let w = t.largura(&v, 12.);
-            t.texto(320. - w, y, w + 4., 30., &v, 12., false, CINZA);
-            y += 31.;
-        }
+            }
+            _ => "Notificações".into(),
+        };
+        t.texto(x + 11., y + 23., 131., 21., &detalhe, 11., false, CINZA);
     }
-    t.caixa(20., 219., 304., 1., 0., 0xff35353a);
-    t.simbolo(14., 222., 32., 32., "\u{e713}", 15., acento);
-    t.texto(
-        52.,
-        222.,
-        244.,
-        32.,
-        "Central de controle",
-        13.,
-        true,
-        BRANCO,
-    );
-    t.simbolo(299., 222., 28., 32., "\u{e8a7}", 12., CINZA);
     t.caixa(151., 261., 42., 4., 2., 0xff727278);
 }
 
@@ -342,7 +343,6 @@ use windows_sys::Win32::{
     Graphics::Gdi::InvalidateRect,
     UI::{
         Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
-        Shell::ShellExecuteW,
         WindowsAndMessaging::*,
     },
 };
@@ -360,30 +360,18 @@ fn fracao(x: f32) -> f32 {
     ((x - SOM_X) / TRILHO).clamp(0., 1.)
 }
 
-unsafe fn configuracoes(hwnd: HWND, audio: bool) {
-    crate::painel::mudar(hwnd, false);
-    let uri = if audio {
-        windows_sys::w!("ms-settings:sound")
-    } else {
-        windows_sys::w!("ms-settings:")
-    };
-    if ShellExecuteW(
-        hwnd,
-        windows_sys::w!("open"),
-        uri,
-        null_mut(),
-        null_mut(),
-        SW_SHOWNORMAL,
-    ) as isize
-        <= 32
-    {
-        MessageBoxW(
-            hwnd,
-            windows_sys::w!("Não foi possível abrir as configurações do Windows."),
-            windows_sys::w!("OrbitBar"),
-            MB_ICONWARNING,
-        );
-    }
+fn grupo_em(x: f32, y: f32) -> Option<usize> {
+    (0..6).find(|i| {
+        let a = 18. + (i % 2) as f32 * 155.;
+        let b = 92. + (i / 2) as f32 * 54.;
+        (a..a + 150.).contains(&x) && (b..b + 49.).contains(&y)
+    })
+}
+#[test]
+fn alvos_da_central() {
+    assert_eq!(grupo_em(20., 100.), Some(0));
+    assert_eq!(grupo_em(200., 213.), Some(5));
+    assert_eq!(grupo_em(170., 100.), None);
 }
 pub unsafe fn mouse(hwnd: HWND, msg: u32, x: f32, y: f32) {
     let audio = volume::ler().is_some();
@@ -406,20 +394,16 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, x: f32, y: f32) {
         return;
     }
     let mudo = audio && (SOM_Y - y).abs() <= 16. && (11.0..48.).contains(&x);
-    let si = if audio { 90. } else { 45. };
-    let saida = (si..si + 30.).contains(&y) && ler().saida.is_some();
-    let ajustes = (220.0..255.).contains(&y);
+    let grupo = grupo_em(x, y);
     let fechar = y >= 255. || (y < 44. && x > 285.);
-    if msg == WM_MOUSEMOVE && (mudo || saida || ajustes || fechar || trilho) {
+    if msg == WM_MOUSEMOVE && (mudo || grupo.is_some() || fechar || trilho) {
         SetCursor(LoadCursorW(null_mut(), IDC_HAND));
     }
     if msg == WM_LBUTTONUP {
         if mudo {
             volume::mudo();
-        } else if ajustes {
-            crate::central::abrir(hwnd);
-        } else if saida {
-            configuracoes(hwnd, saida);
+        } else if let Some(g) = grupo {
+            crate::central::abrir(hwnd, g);
         } else if fechar {
             crate::painel::mudar(hwnd, false);
         }
