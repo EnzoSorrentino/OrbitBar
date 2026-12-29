@@ -126,3 +126,49 @@ fn prioridade_e_nomes_de_redes() {
     assert_eq!(lista[1].sinal, 99);
     assert_eq!(rotulo(" \n\0"), None);
 }
+
+pub fn listar() -> Vec<String> {
+    redes()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| {
+            format!(
+                "{} · {}%{}",
+                r.nome,
+                r.sinal,
+                if r.conectada { " · conectada" } else { "" }
+            )
+        })
+        .collect()
+}
+pub fn bluetooth() -> Vec<String> {
+    use windows::Devices::{
+        Bluetooth::{BluetoothConnectionStatus, BluetoothDevice, BluetoothLEDevice},
+        Enumeration::DeviceInformation,
+    };
+    let mut nomes = Vec::new();
+    for filtro in [
+        BluetoothDevice::GetDeviceSelectorFromConnectionStatus(
+            BluetoothConnectionStatus::Connected,
+        ),
+        BluetoothLEDevice::GetDeviceSelectorFromConnectionStatus(
+            BluetoothConnectionStatus::Connected,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Ok(lista) = DeviceInformation::FindAllAsyncAqsFilter(&filtro).and_then(|op| op.get())
+        {
+            for d in lista {
+                if let Ok(nome) = d.Name() {
+                    let s = nome.to_string_lossy();
+                    if !s.is_empty() && !nomes.contains(&s) {
+                        nomes.push(s);
+                    }
+                }
+            }
+        }
+    }
+    nomes
+}
