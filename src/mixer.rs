@@ -194,3 +194,88 @@ fn nivel_por_aplicativo() {
     assert_eq!(normalizar(-1.), Some(0.));
     assert_eq!(normalizar(1.2), Some(1.));
 }
+
+pub unsafe fn opcoes(
+    menu: windows_sys::Win32::UI::WindowsAndMessaging::HMENU,
+) -> Vec<Box<dyn FnOnce()>> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let mut acoes: Vec<Box<dyn FnOnce()>> = Vec::new();
+    let mut item = |texto: String, acao: Box<dyn FnOnce()>| {
+        let rotulo: Vec<u16> = texto.replace('&', "&&").encode_utf16().chain([0]).collect();
+        acoes.push(acao);
+        AppendMenuW(menu, MF_STRING, 100 + acoes.len(), rotulo.as_ptr());
+    };
+    let Ok(e) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL)
+    else {
+        return acoes;
+    };
+    if let Ok((mic, _)) = entrada(&e) {
+        let en = e.clone();
+        item(
+            if mic.mudo {
+                "Ativar microfone"
+            } else {
+                "Silenciar microfone"
+            }
+            .into(),
+            Box::new(move || {
+                let _ = aplicar_microfone(&en, &mic);
+            }),
+        );
+    }
+    if let Ok(grupos) = grupos(&e) {
+        for app in listar(&grupos) {
+            let Some(g) = grupos.get(&app.id) else {
+                continue;
+            };
+            for delta in [-0.05f32, 0.05] {
+                let controles = g.controles.clone();
+                item(
+                    format!(
+                        "{} · {:.0}%   {}",
+                        app.nome,
+                        100. * app.volume,
+                        if delta < 0. { "−5%" } else { "+5%" }
+                    ),
+                    Box::new(move || {
+                        for c in controles {
+                            if let Ok(v) = c.GetMasterVolume() {
+                                let _ = c.SetMasterVolume((v + delta).clamp(0., 1.), null());
+                            }
+                        }
+                    }),
+                );
+            }
+            let controles = g.controles.clone();
+            item(
+                format!(
+                    "{} · {}",
+                    app.nome,
+                    if app.mudo { "Ativar som" } else { "Silenciar" }
+                ),
+                Box::new(move || {
+                    for c in controles {
+                        let _ = c.SetMute(!app.mudo, null());
+                    }
+                }),
+            );
+        }
+    }
+    acoes
+}
+pub fn dispositivos() -> Vec<String> {
+    saidas()
+        .map(|(lista, padrao)| {
+            lista
+                .into_iter()
+                .map(|s| {
+                    if Some(&s) == padrao.as_ref() {
+                        format!("{s} · padrão")
+                    } else {
+                        s
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
