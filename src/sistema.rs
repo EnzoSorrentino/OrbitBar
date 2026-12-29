@@ -315,7 +315,7 @@ pub fn desenhar(t: &Tela, acento: u32) {
         222.,
         244.,
         32.,
-        "Configurações do Windows",
+        "Central de controle",
         13.,
         true,
         BRANCO,
@@ -416,7 +416,9 @@ pub unsafe fn mouse(hwnd: HWND, msg: u32, x: f32, y: f32) {
     if msg == WM_LBUTTONUP {
         if mudo {
             volume::mudo();
-        } else if saida || ajustes {
+        } else if ajustes {
+            crate::central::abrir(hwnd);
+        } else if saida {
             configuracoes(hwnd, saida);
         } else if fechar {
             crate::painel::mudar(hwnd, false);

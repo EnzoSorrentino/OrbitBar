@@ -1,6 +1,8 @@
 mod acoes;
 mod animacao;
 mod apps;
+mod central;
+mod conexoes;
 mod config;
 mod configuracao;
 mod desktop;
@@ -17,6 +19,7 @@ mod layout;
 mod letras;
 mod metricas;
 mod midia;
+mod mixer;
 mod notificacoes;
 mod painel;
 mod paleta;
@@ -197,7 +200,7 @@ unsafe extern "system" fn evento(hwnd: HWND, msg: u32, tecla: WPARAM, dados: LPA
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => posicionar(hwnd, GetDpiForWindow(hwnd)),
         WM_TIMER if tecla == 5 => {
             let antes = hud::ativo();
-            hud::atualizar(IsWindowVisible(hwnd) != 0 && !painel::aberto());
+            hud::atualizar(IsWindowVisible(hwnd) != 0);
             if antes || hud::ativo() {
                 InvalidateRect(hwnd, null_mut(), 0);
             }
