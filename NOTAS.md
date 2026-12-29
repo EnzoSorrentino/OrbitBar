@@ -71,3 +71,6 @@ Etapa 2 aprovada visualmente pelo usuário. Início da etapa 3 autorizado.
 - Etapa 3 aprovada. A cápsula Sistema inclui mixer por aplicativo, microfone, saídas, Wi-Fi, Bluetooth, energia e Não Perturbe. Volume por aplicativo muda em passos de cinco pontos. As listas dependem das permissões e dos dispositivos identificados pelo Windows.
 - Troca da saída padrão, gerenciamento de conexões, energia e Não Perturbe abrem as respectivas configurações do Windows. O monitor compatível com DDC/CI oferece controle direto de brilho.
 - Formatação, compilação, 73 testes e build de produção concluídos. Ajustes físicos de escrita e interação visual aguardam avaliação do usuário.
+
+## Publicação v0.5.0
+- Quatro etapas aprovadas visualmente. Compilações de desenvolvimento e produção, formatação e 73 testes concluídos no Windows x64.
