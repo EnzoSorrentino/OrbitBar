@@ -54,6 +54,9 @@ pub unsafe fn prever(hwnd: HWND, modulo: Modulo) {
         MOVIMENTO.set(None);
         NIVEL.set(nivel(modulo));
     }
+    if modulo == Modulo::Volume {
+        crate::central::preparar();
+    }
     if modulo == Modulo::Apps {
         crate::apps::preparar();
     }

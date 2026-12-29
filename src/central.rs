@@ -19,7 +19,50 @@ unsafe fn sub(m: HMENU, n: &str) -> HMENU {
     AppendMenuW(m, MF_POPUP, s as usize, wide(n).as_ptr());
     s
 }
+#[derive(Default, Clone)]
+struct Listas {
+    saidas: Vec<String>,
+    redes: Vec<String>,
+    bluetooth: Vec<String>,
+}
+static LISTAS: std::sync::Mutex<Option<Listas>> = std::sync::Mutex::new(None);
+static OCUPADO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn preparar() {
+    use std::sync::atomic::Ordering;
+    if OCUPADO.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if std::thread::Builder::new()
+        .name("central-dispositivos".into())
+        .spawn(|| {
+            use windows::Win32::System::WinRT::*;
+            if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok() {
+                let novas = Listas {
+                    saidas: crate::mixer::dispositivos(),
+                    redes: crate::conexoes::listar(),
+                    bluetooth: crate::conexoes::bluetooth(),
+                };
+                if let Ok(mut slot) = LISTAS.lock() {
+                    *slot = Some(novas);
+                }
+                unsafe {
+                    RoUninitialize();
+                }
+            }
+            OCUPADO.store(false, Ordering::Release);
+        })
+        .is_err()
+    {
+        OCUPADO.store(false, Ordering::Release);
+    }
+}
 pub unsafe fn abrir(hwnd: HWND) {
+    let listas = LISTAS
+        .lock()
+        .ok()
+        .and_then(|s| s.clone())
+        .unwrap_or_default();
+    preparar();
     let menu = CreatePopupMenu();
     if menu.is_null() {
         return;
@@ -28,17 +71,17 @@ pub unsafe fn abrir(hwnd: HWND) {
     let mut acoes = crate::mixer::opcoes(audio);
     item(audio, 1, "Abrir mixer do Windows…");
     let saidas = sub(menu, "Saída de áudio");
-    for s in crate::mixer::dispositivos() {
+    for s in listas.saidas {
         item(saidas, 0, &s);
     }
     item(saidas, 2, "Escolher saída no Windows…");
     let wifi = sub(menu, "Wi-Fi");
-    for s in crate::conexoes::listar() {
+    for s in listas.redes {
         item(wifi, 0, &s);
     }
     item(wifi, 3, "Gerenciar redes…");
     let bt = sub(menu, "Bluetooth");
-    for s in crate::conexoes::bluetooth() {
+    for s in listas.bluetooth {
         item(bt, 0, &s);
     }
     item(bt, 4, "Gerenciar dispositivos…");

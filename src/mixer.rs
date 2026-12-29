@@ -6,10 +6,7 @@ use windows::{
     Media::Devices::{AudioDeviceRole, MediaDevice},
     Win32::{
         Media::Audio::{Endpoints::IAudioEndpointVolume, *},
-        System::{
-            Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL},
-            WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
-        },
+        System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL},
     },
 };
 use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
@@ -21,14 +18,6 @@ pub struct App {
     pub volume: f32,
     pub mudo: bool,
 }
-#[derive(Clone, Default)]
-pub struct Dados {
-    pub apps: Vec<App>,
-    pub saidas: Vec<String>,
-    pub padrao: Option<String>,
-    pub microfone: Option<bool>,
-}
-
 fn saidas() -> Result<(Vec<String>, Option<String>)> {
     let padrao = MediaDevice::GetDefaultAudioRenderId(AudioDeviceRole::Default).ok();
     let lista = DeviceInformation::FindAllAsyncDeviceClass(DeviceClass::AudioRender)?.get()?;
